@@ -1,7 +1,7 @@
 // Demandes d'adhésion et messages
-import { h, clear, toast, field, back, pageHead, empty, fmtDate, dirty } from './dom.js';
+import { h, clear, toast, field, back, pageHead, empty, ask, fmtDate, dirty } from './dom.js';
 import { icon } from './icons.js';
-import { get, post, patch } from './api.js';
+import { get, post, patch, del } from './api.js';
 
 export const STATUS = { recue: 'Nouvelle', en_etude: 'En étude', acceptee: 'Acceptée', declinee: 'Refusée' };
 export const statusBadge = (s) => h('span', { class: `badge badge--${s}` }, STATUS[s] || s);
@@ -20,12 +20,12 @@ async function applicationList(can) {
   const all = await get('/applications');
   const holder = h('div');
   const draw = (status) => {
-    const rows = status ? all.filter((r) => r.status === status) : all;
+    const rows = status === 'expired' ? all.filter((r) => r.expired) : status ? all.filter((r) => r.status === status) : all;
     clear(holder).append(rows.length
       ? h('ul', { class: 'rows' }, rows.map((r) => h('li', null, h('a', { class: 'row', href: `#/applications/${r.id}` },
         h('span', { class: 'avatar', 'aria-hidden': 'true' }, `${r.prenom[0] || ''}${r.nom[0] || ''}`.toUpperCase()),
         h('span', { class: 'row-body' }, h('strong', null, `${r.prenom} ${r.nom}`), h('span', null, [r.ville, fmtDate(r.created_at)].filter(Boolean).join(' · '))),
-        statusBadge(r.status), icon('right')))))
+        r.expired && h('span', { class: 'pill pill--warn' }, 'À supprimer'), statusBadge(r.status), icon('right')))))
       : empty('users', 'Aucune demande ici', all.length ? 'Choisissez une autre étape.' : 'Les demandes envoyées depuis le site apparaîtront ici.'));
   };
   const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Filtrer par étape' });
@@ -38,7 +38,14 @@ async function applicationList(can) {
     chips.append(b);
   }
   draw('');
-  return h('div', null, pageHead('Adhésions', 'Les personnes qui veulent rejoindre le parti.'), sections(can, 'applications'), chips, holder);
+  const old = all.filter((r) => r.expired).length;
+  const warning = old > 0 && h('div', { class: 'notice' },
+    h('p', null, `${old} dossier(s) refusé(s) depuis plus de 12 mois. Comme l’annonce la politique de confidentialité, ils doivent être supprimés.`),
+    h('button', { type: 'button', class: 'btn btn--small', onclick: () => {
+      for (const c of chips.children) c.setAttribute('aria-pressed', 'false');
+      draw('expired');
+    } }, 'Les afficher'));
+  return h('div', null, pageHead('Adhésions', 'Les personnes qui veulent rejoindre le parti.'), sections(can, 'applications'), warning, chips, holder);
 }
 
 async function applicationDetail(id, can) {
@@ -86,7 +93,14 @@ async function applicationDetail(id, can) {
           note.value = '';
           dirty.on = false;
           toast('Note ajoutée');
-        } }, 'Ajouter la note')]));
+        } }, 'Ajouter la note')]),
+    can('*') && h('p', { class: 'delete-zone' }, h('button', { type: 'button', class: 'btn btn--danger', onclick: async () => {
+      if (!(await ask({ title: `Supprimer le dossier de ${name} ?`, text: 'Ses informations et les notes sont effacées définitivement. À utiliser quand la personne le demande, ou après un refus de plus de 12 mois.', yes: 'Supprimer définitivement', no: 'Garder', danger: true }))) return;
+      await del(`/applications/${id}`);
+      dirty.on = false;
+      toast('Dossier supprimé');
+      location.hash = '#/applications';
+    } }, icon('trash'), 'Supprimer ce dossier')));
 }
 
 // ------------------------------------------------------------ messages

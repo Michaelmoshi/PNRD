@@ -172,7 +172,8 @@ const STATUSES = ['recue', 'en_etude', 'acceptee', 'declinee'];
 admin.get('/applications', auth.require('adhesions.lire'), wrap(async (req, res) => {
   const st = STATUSES.includes(req.query.status) ? req.query.status : null;
   res.json((await db.query(
-    `SELECT a.*, u.full_name AS assigned_name FROM applications a LEFT JOIN users u ON u.id = a.assigned_to
+    `SELECT a.*, u.full_name AS assigned_name, (a.status = 'declinee' AND a.status_changed_at < now() - interval '12 months') AS expired
+       FROM applications a LEFT JOIN users u ON u.id = a.assigned_to
       WHERE ($1::application_status IS NULL OR a.status = $1) ORDER BY a.created_at DESC`, [st])).rows);
 }));
 admin.get('/applications/:id', auth.require('adhesions.lire'), wrap(async (req, res) => {
@@ -190,12 +191,20 @@ admin.patch('/applications/:id', auth.require('adhesions.ecrire'), wrap(async (r
   if (assigned_to !== undefined && assigned_to !== null && !Number.isInteger(assigned_to)) return bad(res, 'assigned_to invalide');
   const { rows } = await db.query(
     `UPDATE applications SET status = COALESCE($2::application_status, status),
+            status_changed_at = CASE WHEN $2::application_status IS DISTINCT FROM status AND $2 IS NOT NULL THEN now() ELSE status_changed_at END,
             assigned_to = CASE WHEN $3::boolean THEN $4::integer ELSE assigned_to END, updated_at = now()
       WHERE id = $1 RETURNING id, status, assigned_to`,
     [req.params.id, status ?? null, assigned_to !== undefined, assigned_to ?? null]);
   if (!rows[0]) return res.status(404).json({ error: 'Introuvable' });
   await auth.audit(req, 'modifier', 'applications', rows[0].id, { status, assigned_to });
   res.json(rows[0]);
+}));
+// droit a l'effacement : suppression definitive du dossier et de ses notes (administrateur)
+admin.delete('/applications/:id', auth.require('*'), wrap(async (req, res) => {
+  const { rowCount } = await db.query('DELETE FROM applications WHERE id = $1', [req.params.id]);
+  if (!rowCount) return res.status(404).json({ error: 'Introuvable' });
+  await auth.audit(req, 'supprimer', 'applications', req.params.id);        // aucun nom ni coordonnee dans l'historique
+  res.status(204).end();
 }));
 admin.post('/applications/:id/notes', auth.require('adhesions.ecrire'), wrap(async (req, res) => {
   const note = str(req.body?.note, 5000);
@@ -231,6 +240,7 @@ admin.get('/dashboard', auth.require(), wrap(async (req, res) => {
   if (auth.can(req.user, 'adhesions.lire')) {
     out.applications = Object.fromEntries((await q('SELECT status, count(*)::int AS n FROM applications GROUP BY status')).map((r) => [r.status, r.n]));
     out.recentApplications = await q('SELECT id, nom, prenom, status, created_at FROM applications ORDER BY created_at DESC LIMIT 5');
+    out.expiredApplications = (await q("SELECT count(*)::int AS n FROM applications WHERE status = 'declinee' AND status_changed_at < now() - interval '12 months'"))[0].n;
   }
   if (auth.can(req.user, 'messages.lire')) out.messagesToHandle = (await q('SELECT count(*)::int AS n FROM contact_messages WHERE NOT handled'))[0].n;
   if (auth.can(req.user, 'contenu.lire')) {

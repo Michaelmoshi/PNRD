@@ -9,6 +9,7 @@ const run = promisify(execFile);
 const ROOT = path.join(__dirname, '..');
 const UPLOADS = path.join(ROOT, 'assets', 'uploads');
 const KEEP = { auto: 14, manuel: 10 };
+const MAX_DAYS = 90;                                   // donnees personnelles : aucune copie plus ancienne
 const NAME = /^pnrd-(\d{4}-\d{2}-\d{2})_(\d{6})-(auto|manuel)\.tar\.gz$/;
 const dir = () => path.resolve(process.env.BACKUP_DIR || path.join(ROOT, '..', 'PNRD-sauvegardes'));
 
@@ -45,6 +46,10 @@ function list() {
 const fileOf = (name) => (NAME.test(name) && fs.existsSync(path.join(dir(), name)) ? path.join(dir(), name) : null);
 
 function purge() {
+  const limit = Date.now() - MAX_DAYS * 864e5;
+  for (const old of list().slice(1)) {                  // on garde toujours la plus recente
+    if (new Date(old.created_at.replace(' ', 'T')).getTime() < limit) fs.rmSync(path.join(dir(), old.name), { force: true });
+  }
   for (const [kind, keep] of Object.entries(KEEP)) {
     for (const old of list().filter((b) => b.kind === kind).slice(keep)) fs.rmSync(path.join(dir(), old.name), { force: true });
   }

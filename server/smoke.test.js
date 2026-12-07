@@ -419,7 +419,9 @@ test('systeme : reserve a l’administrateur, sauvegarde lisible, filtres, confi
   for (const bad of ['..%2F..%2F.env', 'pnrd-2000-01-01_000000-auto.tar.gz', '.env']) assert.equal((await get(`/system/backups/${bad}`)).status, 404, bad);
 
   // retention : les plus anciennes disparaissent
-  for (let i = 10; i < 30; i += 1) fs.writeFileSync(path.join(process.env.BACKUP_DIR, `pnrd-2020-01-${i}_000000-auto.tar.gz`), 'x');
+  const dayAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  for (let i = 1; i <= 20; i += 1) fs.writeFileSync(path.join(process.env.BACKUP_DIR, `pnrd-${dayAgo(i)}_000000-auto.tar.gz`), 'x');
+  fs.writeFileSync(path.join(process.env.BACKUP_DIR, `pnrd-${dayAgo(120)}_000000-manuel.tar.gz`), 'x');     // trop ancienne
   backup.purge();
   assert.equal(backup.list().filter((b) => b.kind === 'auto').length, 14);
   assert.equal(backup.list().filter((b) => b.kind === 'manuel').length, 1);
@@ -491,4 +493,38 @@ test('retour en arriere : le contenu et les photos supprimes reviennent, les com
   assert.equal((await c('GET', `${A}/members/${member.id}`)).status, 404);
 
   fs.rmSync(path.join(__dirname, '..', photo.path), { force: true });
+});
+
+test('adhesions : le site publie envoie ici, signalement apres 12 mois, effacement reserve a l’administrateur', async () => {
+  app.locals.resetRateLimits();
+  const preview = await generate(db, { selfHosted: true });
+  assert.match(preview.get('pages/adhesion.html'), /data-api="\/api\/v1\/public\/adhesion"|data-api="https:[^"]+\/api\/v1\/public\/adhesion"/);
+  assert.doesNotMatch(preview.get('pages/adhesion.html'), /emailjs/);
+
+  const sent = await client()('POST', '/api/v1/public/adhesion', { nom: 'Efface', prenom: 'Moi', telephone: '+243', email: 'candidat@test.local', consent: true });
+  assert.equal(sent.status, 201);
+  const id = sent.body.id;
+  const admin = client();
+  await admin('POST', `${A}/auth/login`, { email: ADMIN, password: PW });
+  await admin('PATCH', `${A}/applications/${id}`, { status: 'declinee' });
+  const find = async () => (await admin('GET', `${A}/applications`)).body.find((a) => a.id === id);
+  assert.equal((await find()).expired, false);
+  await db.query("UPDATE applications SET status_changed_at = now() - interval '13 months' WHERE id = $1", [id]);
+  assert.equal((await find()).expired, true);
+  await admin('POST', `${A}/applications/${id}/notes`, { note: 'une note' });
+  await admin('PATCH', `${A}/applications/${id}`, { status: 'declinee' });          // meme etape : la date ne repart pas
+  assert.equal((await find()).expired, true);
+  assert.ok((await admin('GET', `${A}/dashboard`)).body.expiredApplications >= 1);
+
+  await db.query(`UPDATE users SET role_id = (SELECT id FROM roles WHERE code = 'gestionnaire') WHERE email = $1`, [EDIT]);
+  const manager = client();
+  await manager('POST', `${A}/auth/login`, { email: EDIT, password: PW });
+  assert.equal((await manager('DELETE', `${A}/applications/${id}`)).status, 403);
+  await db.query("UPDATE users SET role_id = (SELECT id FROM roles WHERE code = 'test-contenu') WHERE email = $1", [EDIT]);
+
+  assert.equal((await admin('DELETE', `${A}/applications/${id}`)).status, 204);
+  assert.equal((await admin('GET', `${A}/applications/${id}`)).status, 404);
+  assert.equal((await db.query('SELECT count(*)::int n FROM application_notes WHERE application_id = $1', [id])).rows[0].n, 0);
+  const log = (await admin('GET', `${A}/audit?action=supprimer&limit=5`)).body.rows.find((r) => r.entity === 'applications');
+  assert.doesNotMatch(JSON.stringify(log), /Efface|candidat@test/);
 });

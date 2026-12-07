@@ -231,17 +231,18 @@ function patchSeo(html, page, s) {
   return html;
 }
 
-// formulaire d'adhesion : envoi vers l'API du parti quand son adresse est renseignee, sinon EmailJS (comme aujourd'hui)
-function patchAdhesion(html, s) {
-  const api = (s['site.api_url'] || '').replace(/\/$/, '');
-  if (!api) return html;
+// formulaire d'adhesion : envoi a l'API du parti (adresse reglee, ou ce serveur quand c'est lui qui publie le site) ;
+// sinon EmailJS (site statique heberge ailleurs)
+function patchAdhesion(html, s, selfHosted) {
+  const base = (s['site.api_url'] || '').replace(/\/$/, '');
+  if (!base && !selfHosted) return html;
   return html
-    .replace('<form id="adhesion-form"', `<form id="adhesion-form" data-api="${esc(api)}/api/v1/public/adhesion"`)
+    .replace('<form id="adhesion-form"', `<form id="adhesion-form" data-api="${esc(base)}/api/v1/public/adhesion"`)
     .replace(/[ \t]*<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@emailjs\/browser[^>]*><\/script>\n/, '');
 }
 
 // ---------------------------------------------------------------- assemblage page par page
-function buildPage(page, d) {
+function buildPage(page, d, options = {}) {
   let html = read(page);
   const base = page.startsWith('pages/') ? '../' : '';
   const s = d.settings;
@@ -279,16 +280,16 @@ function buildPage(page, d) {
     html = html.replace(/(<div class="team-display">\n\n)[\s\S]*?(\n      <\/div>\n\n      <!-- Liste de sélection)/, (_, a, b) => a + rebase(groups, base) + b);
     html = html.replace(/(<nav class="team-nav"[^>]*>\n)[\s\S]*?(\n      <\/nav>)/, (_, a, b) => a + tabs + b);
   }
-  if (page === 'pages/adhesion.html') html = patchAdhesion(html, s);
+  if (page === 'pages/adhesion.html') html = patchAdhesion(html, s, options.selfHosted);
   return html;
 }
 
 // ---------------------------------------------------------------- generation (utilisable par le serveur)
 // db : client ou pool PostgreSQL. Renvoie Map(fichier -> contenu) : les pages et data/evenements.json.
-async function generate(db) {
+async function generate(db, options = {}) {
   const d = await load(db);
   const out = new Map();
-  for (const page of PAGES) out.set(page, buildPage(page, d));
+  for (const page of PAGES) out.set(page, buildPage(page, d, options));
   out.set('data/evenements.json', JSON.stringify(eventsForSite(d.events), null, 2) + '\n');
   return out;
 }

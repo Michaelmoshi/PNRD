@@ -108,7 +108,7 @@ export async function configView() {
   } },
   h('h2', null, 'Réglages techniques'), h('p', { class: 'muted' }, 'À ne modifier qu’avec la personne qui s’occupe du serveur.'),
   field('Adresse publique du site', urlInput),
-  field('Adresse du serveur qui reçoit les adhésions', apiInput, { help: 'Vide : le formulaire du site continue d’utiliser l’ancien service d’e-mail (EmailJS).' }),
+  field('Adresse du serveur qui reçoit les adhésions', apiInput, { help: 'Vide : le site publié par cette console envoie les demandes ici. À remplir seulement si le site est hébergé ailleurs.' }),
   error, h('button', { type: 'submit', class: 'btn btn--primary' }, 'Enregistrer'));
 
   return h('div', { class: 'narrow' }, pageHead('Configuration', 'L’état du serveur et ses réglages.', null, ['#/', 'Tableau de bord']),

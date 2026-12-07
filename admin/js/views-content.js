@@ -357,7 +357,7 @@ const LABELS = { 'contact.adresse': 'Adresse du siège', 'contact.email': 'Adres
   'social.facebook': 'Facebook', 'social.instagram': 'Instagram', 'social.twitter': 'X (Twitter)', 'social.whatsapp': 'WhatsApp', 'social.youtube': 'YouTube',
   'site.url': 'Adresse publique du site', 'site.api_url': 'Adresse du serveur du parti' };
 const HELP = { 'contact.telephone': 'Avec l’indicatif du pays, par exemple +243 842 042 152.', 'social.whatsapp': 'Sous la forme https://wa.me/243… (votre numéro sans le +).',
-  'site.api_url': 'Laisser vide tant que le serveur n’est pas en ligne.' };
+  'site.api_url': 'À remplir seulement si le site est hébergé ailleurs que la console.' };
 const SETTINGS_PAGES = {
   contact: { title: 'Coordonnées', intro: 'Affichées sur la page d’accueil et en bas de toutes les pages.', match: (k) => /^(contact|social)\./.test(k) },
   chiffres: { title: 'Chiffres clés', intro: 'Les quatre grands nombres de la page d’accueil.', match: (k) => k.startsWith('stats.') },

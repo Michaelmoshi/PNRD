@@ -65,6 +65,7 @@ export async function homeView({ me, can }) {
     fresh > 0 && alertCell('#/applications', 'userPlus', 'accent', fresh, `demande${fresh > 1 ? 's' : ''} d’adhésion à examiner`),
     waiting > 0 && alertCell('#/messages', 'mail', 'blue', waiting, `message${waiting > 1 ? 's' : ''} à traiter`),
     pending && alertCell('#/publish', 'publish', 'accent', 'Publier le site', d.publication.published ? 'Des changements attendent' : 'Le site n’a pas encore été publié'),
+    d.expiredApplications > 0 && alertCell('#/applications', 'trash', 'warn', d.expiredApplications, 'dossier(s) refusé(s) à supprimer'),
     d.photosWithoutText > 0 && alertCell('#/media', 'photo', 'warn', d.photosWithoutText, `photo${d.photosWithoutText > 1 ? 's' : ''} sans description`),
   ].filter(Boolean);
   const total = fresh + waiting + (pending ? 1 : 0);

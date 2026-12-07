@@ -12,6 +12,7 @@ const snapshot = require('./snapshot');
 
 const ROOT = path.join(__dirname, '..');
 const PUB = process.env.PUBLISH_DIR || path.join(ROOT, 'published');
+const SITE = { selfHosted: true };                       // le formulaire d'adhesion du site publie envoie a ce serveur
 const KEEP = 10;                                           // versions conservees sur disque
 
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
@@ -60,7 +61,7 @@ async function purgeOld() {
 }
 
 async function status() {
-  const map = await generate(db);
+  const map = await generate(db, SITE);
   const hash = hashOf(map);
   const { rows } = await db.query(
     `SELECT p.id, p.created_at, p.note, p.content_hash, u.full_name AS user_name FROM publications p
@@ -83,7 +84,7 @@ admin.get('/publish/history', auth.require('contenu.lire'), wrap(async (_req, re
 
 admin.post('/publish', auth.require('publier'), wrap(async (req, res) => {
   const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
-  const map = await generate(db);
+  const map = await generate(db, SITE);
   const hash = hashOf(map);
   const cur = await db.query('SELECT 1 FROM publications WHERE live AND content_hash = $1', [hash]);
   if (cur.rowCount) return res.json({ unchanged: true });               // rien de nouveau depuis la derniere publication
@@ -153,7 +154,7 @@ const previewPages = wrap(async (req, res, next) => {
   if (!auth.can(req.user, 'contenu.lire')) return res.status(401).type('text/plain').send('Connexion requise : ouvrez la console puis cliquez sur « Aperçu ».');
   let p = decodeURIComponent(req.path).replace(/^\/+/, '');
   if (!p || p.endsWith('/')) p += 'index.html';
-  const map = await generate(db);
+  const map = await generate(db, SITE);
   if (!map.has(p)) return next();
   res.set('Cache-Control', 'no-store').type(path.extname(p)).send(map.get(p));
 });
