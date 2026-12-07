@@ -27,5 +27,8 @@ dist/
 # Versions publiees du site (donnees generees)
 published/
 
+# Photos supprimees, gardees pour pouvoir revenir en arriere
+corbeille/
+
 # E-mails ecrits en developpement (contiennent des liens de connexion)
 outbox/

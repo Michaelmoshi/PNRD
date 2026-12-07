@@ -474,6 +474,12 @@ dl { margin: 0; }
 .command { overflow-x: auto; padding: .75rem .9rem; border-radius: var(--radius-sm); background: var(--side); color: #fff; font: .8125rem Consolas, 'Courier New', monospace; }
 a.row-action { text-decoration: none; }
 
+/* choix proposes dans une fenetre */
+.choice { display: flex; align-items: center; gap: .75rem; width: 100%; margin-bottom: .6rem; padding: .85rem 1rem; border: 1px solid var(--field); border-radius: var(--radius-sm); background: #fff; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.choice > span { display: grid; flex: 1; }
+.choice small { color: var(--muted); font-size: .8125rem; }
+.choice .icon { color: var(--navy); }
+
 /* ============================================================ connexion */
 .login { display: grid; place-items: center; min-height: 100vh; padding: 1.25rem; background: radial-gradient(900px 620px at 0% 0%, #d9e8f5, transparent 70%), radial-gradient(900px 620px at 100% 100%, #f7f1dc, transparent 70%), #eef5f8; }
 .login-box { display: grid; grid-template-columns: 1.05fr 1fr; width: min(1024px, 100%); min-height: 620px; overflow: hidden; background: var(--card); border-radius: 16px; box-shadow: 0 30px 70px rgba(10, 35, 65, .16); }
@@ -528,6 +534,7 @@ a.row-action { text-decoration: none; }
   .acc > summary:hover { background: #f7f9fc; }
   .acc:hover { border-color: var(--navy); }
   a.row-action:hover { background: var(--navy); border-color: var(--navy); color: #fff; }
+  .choice:hover { border-color: var(--navy); background: var(--navy-soft); }
   .acc > summary:hover .acc-toggle, a.row:hover .row-action { background: var(--navy); border-color: var(--navy); color: #fff; }
   .more > summary:hover { color: var(--navy); }
   .pick:hover { border-color: var(--navy); }

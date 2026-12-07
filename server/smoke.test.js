@@ -1,6 +1,11 @@
 // Test de bout en bout de l'API sur la base locale :  npm test
 // Cree deux comptes temporaires (admin, editeur), verifie droits, CRUD, adhesions, audit, puis nettoie.
 const test = require('node:test');
+// Les tests travaillent sur une COPIE de la base (pnrd_test) et des dossiers temporaires : jamais sur les vraies donnees
+require('dotenv').config({ path: require('path').join(__dirname, '..', '.env'), quiet: true });
+require('child_process').execFileSync(process.execPath, [require('path').join(__dirname, '..', 'db', 'test-db.js')]);
+process.env.DATABASE_URL = Object.assign(new URL(process.env.DATABASE_URL), { pathname: '/pnrd_test' }).toString();
+for (const k of ['PUBLISH_DIR', 'TRASH_DIR']) process.env[k] = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'pnrd-test-'));
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
 const sharp = require('sharp');
@@ -233,7 +238,7 @@ test('publication : version, site en ligne, aperçu, retour arriere (sans laisse
     await db.query("DELETE FROM programmes WHERE slug = 'test-pub'");
     const mine = (await db.query('SELECT id FROM publications WHERE id > $1', [maxBefore])).rows;
     await db.query('DELETE FROM publications WHERE id > $1', [maxBefore]);
-    for (const r of mine) fs.rmSync(path.join(__dirname, '..', 'published', `v${r.id}`), { recursive: true, force: true });
+    for (const r of mine) fs.rmSync(path.join(process.env.PUBLISH_DIR, `v${r.id}`), { recursive: true, force: true });
     if (liveBefore) await db.query('UPDATE publications SET live = true WHERE id = $1', [liveBefore]);
   }
 });
@@ -436,4 +441,54 @@ test('systeme : reserve a l’administrateur, sauvegarde lisible, filtres, confi
   const mail = require('./mail');
   for (const f of fs.readdirSync(mail.OUTBOX).filter((x) => x.includes('t-systeme'))) fs.rmSync(path.join(mail.OUTBOX, f));
   fs.rmSync(process.env.BACKUP_DIR, { recursive: true, force: true });
+});
+
+test('retour en arriere : le contenu et les photos supprimes reviennent, les comptes et adhesions ne bougent pas', async () => {
+  app.locals.resetRateLimits();
+  assert.match(process.env.DATABASE_URL, /pnrd_test$/);
+  const c = client();
+  await c('POST', `${A}/auth/login`, { email: ADMIN, password: PW });
+  const cookie = (await fetch(`${base}${A}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: ADMIN, password: PW }) })).headers.get('set-cookie').split(';')[0];
+  const png = await sharp({ create: { width: 40, height: 40, channels: 3, background: '#123456' } }).png().toBuffer();
+  const photo = await (await fetch(`${base}${A}/media?name=retour`, { method: 'POST', headers: { 'Content-Type': 'image/png', Cookie: cookie }, body: png })).json();
+  const category = (await c('GET', `${A}/member-categories`)).body[0].id;
+  const member = (await c('POST', `${A}/members`, { category_id: category, full_name: 'Personne A Retrouver', photo_id: photo.id })).body;
+
+  const v1 = await c('POST', `${A}/publish`, { note: 'avec la personne' });
+  assert.equal(v1.status, 201);
+  const counts = async () => (await db.query('SELECT (SELECT count(*) FROM users)::int u, (SELECT count(*) FROM applications)::int a')).rows[0];
+  const before = await counts();
+
+  // erreur : la personne et sa photo sont supprimees, puis on publie
+  await c('DELETE', `${A}/members/${member.id}`);
+  await c('DELETE', `${A}/media/${photo.id}`);
+  assert.equal(fs.existsSync(path.join(__dirname, '..', photo.path)), false);
+  await c('PUT', `${A}/settings`, { 'site.api_url': 'https://technique.example' });
+  assert.equal((await c('POST', `${A}/publish`, {})).status, 201);
+
+  // site seulement : la console ne change pas
+  assert.equal((await c('POST', `${A}/publish/${v1.body.id}/restore`, { scope: 'site' })).status, 200);
+  assert.equal((await c('GET', `${A}/members/${member.id}`)).status, 404);
+
+  // site et console
+  const all = await c('POST', `${A}/publish/${v1.body.id}/restore`, { scope: 'tout' });
+  assert.equal(all.status, 200);
+  assert.equal(all.body.missing, 0);
+  const back = (await c('GET', `${A}/members/${member.id}`)).body;
+  assert.equal(back.full_name, 'Personne A Retrouver');
+  assert.equal(back.photo_id, photo.id);
+  assert.equal(fs.existsSync(path.join(__dirname, '..', photo.path)), true);
+  assert.equal((await c('GET', `${A}/settings`)).body['site.api_url'], 'https://technique.example');   // reglage technique conserve
+  assert.deepEqual(await counts(), before);
+  const added = (await c('POST', `${A}/members`, { category_id: category, full_name: 'Apres restauration' }));
+  assert.equal(added.status, 201);                                     // les numeros continuent sans collision
+
+  // changer d'avis : la copie faite avant le retour en arriere
+  const copy = (await c('GET', `${A}/publish/history`)).body.find((v) => v.kind === 'copie');
+  assert.ok(copy.has_content);
+  assert.equal((await c('POST', `${A}/publish/${copy.id}/restore`, { scope: 'site' })).status, 400);
+  assert.equal((await c('POST', `${A}/publish/${copy.id}/restore`, { scope: 'tout' })).status, 200);
+  assert.equal((await c('GET', `${A}/members/${member.id}`)).status, 404);
+
+  fs.rmSync(path.join(__dirname, '..', photo.path), { force: true });
 });

@@ -8,9 +8,10 @@ const crypto = require('crypto');
 const db = require('./db');
 const auth = require('./auth');
 const { generate } = require('../tools/build-db');
+const snapshot = require('./snapshot');
 
 const ROOT = path.join(__dirname, '..');
-const PUB = path.join(ROOT, 'published');
+const PUB = process.env.PUBLISH_DIR || path.join(ROOT, 'published');
 const KEEP = 10;                                           // versions conservees sur disque
 
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
@@ -46,12 +47,16 @@ function writeVersion(id, map) {
   fs.renameSync(tmp, dirOf(id));
 }
 
+// au-dela des dernieres versions : dossier et copie du contenu supprimes, la ligne d'historique reste
 async function purgeOld() {
-  const { rows } = await db.query('SELECT id FROM publications WHERE NOT purged AND NOT live ORDER BY id DESC OFFSET $1', [KEEP - 1]);
-  for (const r of rows) {
-    fs.rmSync(dirOf(r.id), { recursive: true, force: true });
-    await db.query('UPDATE publications SET purged = true WHERE id = $1', [r.id]);
+  for (const kind of ['publication', 'copie']) {
+    const { rows } = await db.query('SELECT id FROM publications WHERE kind = $1 AND NOT purged AND NOT live ORDER BY id DESC OFFSET $2', [kind, KEEP - 1]);
+    for (const r of rows) {
+      fs.rmSync(dirOf(r.id), { recursive: true, force: true });
+      await db.query('UPDATE publications SET purged = true, snapshot = NULL WHERE id = $1', [r.id]);
+    }
   }
+  await snapshot.purgeTrash(db);
 }
 
 async function status() {
@@ -72,7 +77,7 @@ admin.get('/publish/status', auth.require('contenu.lire'), wrap(async (_req, res
 
 admin.get('/publish/history', auth.require('contenu.lire'), wrap(async (_req, res) => {
   res.json((await db.query(
-    `SELECT p.id, p.created_at, p.note, p.live, p.purged, u.full_name AS user_name FROM publications p
+    `SELECT p.id, p.created_at, p.note, p.live, p.purged, p.kind, p.snapshot IS NOT NULL AS has_content, u.full_name AS user_name FROM publications p
        LEFT JOIN users u ON u.id = p.user_id ORDER BY p.id DESC LIMIT 50`)).rows);
 }));
 
@@ -88,7 +93,8 @@ admin.post('/publish', auth.require('publier'), wrap(async (req, res) => {
   let id;
   try {
     await client.query('BEGIN');
-    id = (await client.query('INSERT INTO publications (user_id, note, content_hash) VALUES ($1,$2,$3) RETURNING id', [req.user.id, note, hash])).rows[0].id;
+    const copy = await snapshot.take(client);
+    id = (await client.query('INSERT INTO publications (user_id, note, content_hash, snapshot) VALUES ($1,$2,$3,$4) RETURNING id', [req.user.id, note, hash, copy])).rows[0].id;
     writeVersion(id, map);                                                // si l'ecriture echoue, tout est annule
     await client.query('UPDATE publications SET live = false WHERE live');
     await client.query('UPDATE publications SET live = true WHERE id = $1', [id]);
@@ -105,20 +111,40 @@ admin.post('/publish', auth.require('publier'), wrap(async (req, res) => {
   res.status(201).json({ id });
 }));
 
+// Revenir en arriere. scope « site » : seul le site en ligne change. scope « tout » : la console aussi.
 admin.post('/publish/:id/restore', auth.require('publier'), wrap(async (req, res) => {
-  const { rows } = await db.query('SELECT id, purged FROM publications WHERE id = $1', [req.params.id]);
-  if (!rows[0]) return res.status(404).json({ error: 'Version introuvable' });
-  if (rows[0].purged || !fs.existsSync(dirOf(rows[0].id))) return res.status(410).json({ error: 'Cette version est trop ancienne et n’est plus conservee' });
+  const everything = req.body?.scope === 'tout';
+  if (everything && !auth.can(req.user, 'contenu.ecrire')) return res.status(403).json({ error: 'Votre compte ne permet pas de modifier le contenu' });
+  const { rows } = await db.query('SELECT id, kind, purged, snapshot FROM publications WHERE id = $1', [req.params.id]);
+  const version = rows[0];
+  if (!version) return res.status(404).json({ error: 'Version introuvable' });
+  const online = version.kind === 'publication';
+  const gone = version.purged || (online && !fs.existsSync(dirOf(version.id)));
+  if (gone) return res.status(410).json({ error: 'Cette version est trop ancienne et n’est plus conservee' });
+  if (everything && !version.snapshot) return res.status(409).json({ error: 'Cette version ne contient pas de copie du contenu' });
+  if (!everything && !online) return res.status(400).json({ error: 'Cette copie ne concerne que la console' });
+
+  let missing = 0;
   const client = await db.connect();
   try {
     await client.query('BEGIN');
-    await client.query('UPDATE publications SET live = false WHERE live');
-    await client.query('UPDATE publications SET live = true WHERE id = $1', [rows[0].id]);
+    if (everything) {
+      // copie de l'etat actuel avant de le remplacer : on peut changer d'avis
+      await client.query("INSERT INTO publications (user_id, note, content_hash, snapshot, kind) VALUES ($1,$2,'',$3,'copie')",
+        [req.user.id, 'Copie faite avant un retour en arrière', await snapshot.take(client)]);
+      await snapshot.restore(client, version.snapshot);
+      missing = snapshot.recover(version.snapshot);
+    }
+    if (online) {
+      await client.query('UPDATE publications SET live = false WHERE live');
+      await client.query('UPDATE publications SET live = true WHERE id = $1', [version.id]);
+    }
     await client.query('COMMIT');
   } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
   await refreshLive();
-  await auth.audit(req, 'restaurer', 'site', rows[0].id);
-  res.json({ ok: true });
+  await purgeOld();
+  await auth.audit(req, 'restaurer', everything ? 'contenu' : 'site', version.id);
+  res.json({ ok: true, missing });
 }));
 
 // ---------------------------------------------------------------- apercu : pages generees a la volee, sans publier

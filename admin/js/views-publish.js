@@ -1,7 +1,27 @@
 // Publication du site : état, bouton « Publier », aperçu et versions précédentes
-import { h, clear, toast, field, pageHead, ask, empty, fmtDate } from './dom.js';
+import { h, clear, toast, field, pageHead, empty, fmtDate } from './dom.js';
 import { icon } from './icons.js';
 import { get, post } from './api.js';
+
+// Que voulez-vous récupérer ? Renvoie 'site', 'tout' ou null
+function chooseScope(version) {
+  return new Promise((resolve) => {
+    const done = (v) => { dlg.close(); dlg.remove(); resolve(v); };
+    const choice = (value, title, text) => h('button', { type: 'button', class: 'choice', onclick: () => done(value) },
+      h('span', null, h('strong', null, title), h('small', null, text)), icon('right'));
+    const copy = version.kind === 'copie';
+    const dlg = h('dialog', { class: 'dialog dialog--small' },
+      h('h2', null, copy ? 'Récupérer cette copie ?' : version.live ? 'Annuler mes changements ?' : 'Revenir à cette version ?'),
+      h('p', { class: 'muted' }, `Du ${fmtDate(version.created_at)}. Les comptes et les demandes d’adhésion ne sont jamais touchés.`),
+      !copy && !version.live && choice('site', 'Le site seulement', 'Le public revoit l’ancien site. Votre travail dans la console reste comme maintenant.'),
+      version.has_content && choice('tout', copy ? 'Remettre la console ainsi' : version.live ? 'Remettre la console comme le site en ligne' : 'Le site et la console',
+        'Les textes, listes et photos redeviennent ceux de cette date. L’état actuel est d’abord mis de côté.'),
+      h('div', { class: 'dialog-actions' }, h('button', { type: 'button', class: 'btn', autofocus: true, onclick: () => done(null) }, 'Annuler')));
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(null); });
+    document.body.append(dlg);
+    dlg.showModal();
+  });
+}
 
 export async function publishView({ can }) {
   const root = h('div');
@@ -33,18 +53,24 @@ export async function publishView({ can }) {
               : h('p', null, 'Votre compte ne permet pas de publier. Demandez à un éditeur ou à l’administrateur.')))),
       h('h2', null, 'Publications précédentes'),
       history.length
-        ? h('ul', { class: 'rows' }, history.map((v) => h('li', { class: 'row row--static' },
-          h('span', { class: 'row-body' }, h('strong', null, v.note || `Publication n° ${v.id}`), h('span', null, `${fmtDate(v.created_at)}${v.user_name ? ` · ${v.user_name}` : ''}`)),
-          v.live ? h('span', { class: 'badge badge--acceptee' }, 'En ligne')
-            : v.purged ? h('span', { class: 'badge' }, 'Trop ancienne')
-              : canPublish && h('button', { type: 'button', class: 'btn btn--small', onclick: async () => {
-                if (!(await ask({ title: 'Remettre cette version en ligne ?', text: 'Le site redeviendra comme à cette date. Vos textes et listes dans la console ne changent pas.', yes: 'Remettre en ligne' }))) return;
-                await post(`/publish/${v.id}/restore`);
-                toast('Ancienne version remise en ligne');
-                await draw();
-              } }, 'Remettre en ligne'))))
+        ? h('ul', { class: 'rows' }, history.map((v) => {
+          const copy = v.kind === 'copie';
+          const usable = canPublish && !v.purged && (!v.live ? !copy || (v.has_content && can('contenu.ecrire')) : v.has_content && can('contenu.ecrire') && !st.upToDate);
+          return h('li', { class: 'row row--static' },
+            h('span', { class: 'row-body' }, h('strong', null, v.note || `Publication n° ${v.id}`), h('span', null, `${fmtDate(v.created_at)}${v.user_name ? ` · ${v.user_name}` : ''}`)),
+            v.live && h('span', { class: 'badge badge--acceptee' }, 'En ligne'),
+            copy && h('span', { class: 'badge badge--en_etude' }, 'Copie de sécurité'),
+            v.purged && h('span', { class: 'badge' }, 'Trop ancienne'),
+            usable && h('button', { type: 'button', class: 'btn btn--small', onclick: async () => {
+              const scope = await chooseScope({ ...v, has_content: v.has_content && can('contenu.ecrire') });
+              if (!scope) return;
+              const r = await post(`/publish/${v.id}/restore`, { scope });
+              toast(r.missing ? `Rétabli, mais ${r.missing} photo(s) sont introuvables` : scope === 'tout' ? 'Contenu rétabli' : 'Ancien site remis en ligne', r.missing ? 'error' : 'ok');
+              await draw();
+            } }, copy ? 'Récupérer' : v.live ? 'Annuler mes changements' : 'Revenir à cette version'));
+        }))
         : empty('publish', 'Pas encore de publication', 'La première apparaîtra ici.'),
-      h('p', { class: 'help' }, 'Les 10 dernières publications sont conservées.'));
+      h('p', { class: 'help' }, 'Les 10 dernières publications sont conservées, avec leur contenu.'));
   };
   await draw();
   return root;

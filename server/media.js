@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const sharp = require('sharp');
 const db = require('./db');
 const auth = require('./auth');
+const snapshot = require('./snapshot');
 
 const ROOT = path.join(__dirname, '..');
 const UPLOADS = path.join(ROOT, 'assets', 'uploads');
@@ -55,8 +56,7 @@ r.patch('/:id', auth.require('medias.ecrire'), wrap(async (req, res) => {
 r.delete('/:id', auth.require('medias.ecrire'), wrap(async (req, res) => {
   const { rows } = await db.query('DELETE FROM media WHERE id = $1 RETURNING path', [req.params.id]);
   if (!rows[0]) return res.status(404).json({ error: 'Introuvable' });
-  const abs = path.resolve(ROOT, rows[0].path);
-  if (abs.startsWith(UPLOADS + path.sep) && fs.existsSync(abs)) fs.unlinkSync(abs);   // jamais les images du site
+  snapshot.trash(rows[0].path);                       // vers la corbeille (jamais les images fournies avec le site)
   await auth.audit(req, 'supprimer', 'media', req.params.id, { path: rows[0].path });
   res.status(204).end();
 }));
