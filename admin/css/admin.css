@@ -467,6 +467,13 @@ dl { margin: 0; }
 .matrix input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--navy); cursor: pointer; }
 .matrix input:disabled { cursor: default; }
 
+/* ============================================================ système */
+.filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 .85rem; }
+.filters .field { margin: 0; }
+.pager { display: flex; justify-content: space-between; gap: .5rem; }
+.command { overflow-x: auto; padding: .75rem .9rem; border-radius: var(--radius-sm); background: var(--side); color: #fff; font: .8125rem Consolas, 'Courier New', monospace; }
+a.row-action { text-decoration: none; }
+
 /* ============================================================ connexion */
 .login { display: grid; place-items: center; min-height: 100vh; padding: 1.25rem; background: radial-gradient(900px 620px at 0% 0%, #d9e8f5, transparent 70%), radial-gradient(900px 620px at 100% 100%, #f7f1dc, transparent 70%), #eef5f8; }
 .login-box { display: grid; grid-template-columns: 1.05fr 1fr; width: min(1024px, 100%); min-height: 620px; overflow: hidden; background: var(--card); border-radius: 16px; box-shadow: 0 30px 70px rgba(10, 35, 65, .16); }
@@ -520,6 +527,7 @@ dl { margin: 0; }
   .day-number:hover { background: var(--navy-soft); }
   .acc > summary:hover { background: #f7f9fc; }
   .acc:hover { border-color: var(--navy); }
+  a.row-action:hover { background: var(--navy); border-color: var(--navy); color: #fff; }
   .acc > summary:hover .acc-toggle, a.row:hover .row-action { background: var(--navy); border-color: var(--navy); color: #fff; }
   .more > summary:hover { color: var(--navy); }
   .pick:hover { border-color: var(--navy); }
@@ -651,6 +659,9 @@ dl { margin: 0; }
   .matrix th, .matrix td { padding: .5rem .25rem; font-size: .8125rem; }
   .matrix thead th strong { font-size: .68rem; }
   .matrix input[type='checkbox'] { width: 26px; height: 26px; }
+
+  .filters { grid-template-columns: 1fr 1fr; gap: .6rem; }
+  .pager .btn { flex: 1; }
 
   .calendar-head { padding: .75rem; }
   .day { min-height: 70px; padding: .15rem; }

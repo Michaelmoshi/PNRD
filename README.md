@@ -153,3 +153,9 @@ npm test                                    # tests de l'API sur la base locale
 - Les modifications ne sont visibles sur le site qu'apres le bouton « Publier » (apercu : `/apercu/`).
 - `npm run db:import` ecrase le contenu de la base : a ne plus lancer une fois la console utilisee.
 - Les images envoyees vont dans `assets/uploads/` (ignore par Git).
+
+### Sauvegardes
+
+- Une sauvegarde automatique par jour tant que le serveur tourne (base + photos), les 14 dernieres sont gardees ; bouton « Sauvegarder maintenant » dans la console.
+- Restaurer (serveur arrete) : `npm run restore -- <fichier.tar.gz> --oui`. Une sauvegarde de l'etat actuel est faite avant.
+- Les archives contiennent des donnees personnelles : les copier hors de la machine, ne pas les partager.

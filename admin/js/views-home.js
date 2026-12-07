@@ -118,7 +118,7 @@ export async function homeView({ me, can }) {
 
   const activity = d.recentActivity && card('Activité de l’équipe', 'Dernières actions', ['#/audit', 'Tout voir'],
     h('ol', { class: 'timeline' }, d.recentActivity.slice(0, 6).map((r) => h('li', null,
-      h('span', null, h('strong', null, r.user_name || 'Un visiteur'), ` ${ACTIONS[r.action] || r.action} ${ENTITIES[r.entity] ?? r.entity}`), h('time', null, ago(r.created_at))))));
+      h('span', null, h('strong', null, r.user_name || (r.action === 'connexion_echec' ? 'Un visiteur' : 'Un compte supprimé')), ` ${ACTIONS[r.action] || r.action} ${ENTITIES[r.entity] ?? r.entity}`), h('time', null, ago(r.created_at))))));
 
   const bottom = [inbox, publication, activity].filter(Boolean);
   if (bottom.length) root.append(h('div', { class: 'columns' }, bottom));

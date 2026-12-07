@@ -9,6 +9,8 @@ const media = require('./media');
 const publish = require('./publish');
 const password = require('./password');
 const access = require('./access');
+const system = require('./system');
+const backup = require('./backup');
 const path = require('path');
 
 const app = express();
@@ -220,12 +222,8 @@ admin.get('/staff', auth.require('adhesions.lire'), wrap(async (_req, res) => {
   res.json((await db.query('SELECT id, full_name FROM users WHERE active ORDER BY full_name')).rows);
 }));
 
-// ---- journal (administrateur seulement)
-admin.get('/audit', auth.require('*'), wrap(async (req, res) => {
-  const limit = Math.min(Number(req.query.limit) || 100, 500);
-  res.json((await db.query(`SELECT a.id, a.action, a.entity, a.entity_id, a.details, a.ip, a.created_at, u.full_name AS user_name
-                              FROM audit_log a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT $1`, [limit])).rows);
-}));
+// ---- systeme : historique, sauvegardes, configuration (administrateur)
+admin.use(system(limit));
 
 admin.get('/dashboard', auth.require(), wrap(async (req, res) => {
   const q = async (sql) => (await db.query(sql)).rows;
@@ -284,5 +282,10 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'Erreur serveur' });
 });
 
-if (require.main === module) app.listen(PORT, () => console.log(`API PNRD : http://localhost:${PORT}/api/v1/health`));
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`API PNRD : http://localhost:${PORT}/api/v1/health`);
+    backup.schedule();                              // sauvegarde automatique quotidienne
+  });
+}
 module.exports = app;

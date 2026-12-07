@@ -1,8 +1,7 @@
-// Accès (utilisateurs, rôles et permissions) et historique des actions
-import { h, clear, toast, field, toggle, back, pageHead, empty, ask, dirty, fmtDate } from './dom.js';
+// Accès : utilisateurs, rôles et permissions
+import { h, clear, toast, field, toggle, pageHead, empty, ask, dirty, fmtDate } from './dom.js';
 import { icon } from './icons.js';
 import { get, post, patch, del } from './api.js';
-import { ACTIONS, ENTITIES } from './labels.js';
 
 const initials = (n) => n.split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase()).slice(0, 2).join('');
 const roleBadge = (u) => h('span', { class: `pill${u.role === 'admin' ? ' pill--blue' : ''}` }, u.role_label);
@@ -206,13 +205,4 @@ export async function rolesView() {
   };
   await draw();
   return root;
-}
-
-// ------------------------------------------------------------ historique
-export async function auditView() {
-  const rows = await get('/audit?limit=100');
-  return h('div', { class: 'narrow' }, back('#/', 'Tableau de bord'), pageHead('Historique des actions', 'Les 100 dernières actions.'),
-    h('ul', { class: 'rows' }, rows.map((r) => h('li', { class: 'row row--static' }, h('span', { class: 'row-body' },
-      h('strong', null, `${r.user_name || 'Un visiteur'} ${ACTIONS[r.action] || r.action} ${ENTITIES[r.entity] ?? r.entity}`.trim()),
-      h('span', null, fmtDate(r.created_at)))))));
 }

@@ -9,6 +9,10 @@ const path = require('path');
 const db = require('./db');
 const auth = require('./auth');
 const app = require('./index');
+const os = require('os');
+delete process.env.SMTP_URL;                      // les tests n'envoient JAMAIS de vrais e-mails
+delete process.env.NODE_ENV;
+process.env.BACKUP_DIR = require('fs').mkdtempSync(require('path').join(os.tmpdir(), 'pnrd-test-sauvegardes-'));
 const { generate } = require('../tools/build-db');
 
 let base;
@@ -116,7 +120,7 @@ test('adhesion publique, puis traitement par un administrateur, audit', async ()
 
   const log = await c('GET', `${A}/audit?limit=20`);
   assert.equal(log.status, 200);
-  assert.equal(log.body.some((l) => l.entity === 'applications' && l.action === 'modifier'), true);
+  assert.equal(log.body.rows.some((l) => l.entity === 'applications' && l.action === 'modifier'), true);
 });
 
 test('deconnexion invalide la session', async () => {
@@ -386,4 +390,50 @@ test('RBAC : invitation, mode Admin (mot de passe, expiration, retour), protecti
 
   const mail = require('./mail');
   if (fs.existsSync(mail.OUTBOX)) for (const f of fs.readdirSync(mail.OUTBOX).filter((x) => x.includes('t-rbac-'))) fs.rmSync(path.join(mail.OUTBOX, f));
+});
+
+test('systeme : reserve a l’administrateur, sauvegarde lisible, filtres, configuration sans secret', async () => {
+  app.locals.resetRateLimits();
+  const backup = require('./backup');
+  const e = client();
+  await e('POST', `${A}/auth/login`, { email: EDIT, password: PW });
+  for (const u of ['/system/backups', '/system/config', '/audit', '/audit/options']) assert.equal((await e('GET', A + u)).status, 403, u);
+
+  const cookie = (await fetch(`${base}${A}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: ADMIN, password: PW }) })).headers.get('set-cookie').split(';')[0];
+  const get = (u) => fetch(base + A + u, { headers: { Cookie: cookie } });
+  const c = client();
+  await c('POST', `${A}/auth/login`, { email: ADMIN, password: PW });
+
+  const made = await c('POST', `${A}/system/backups`, {});
+  assert.equal(made.status, 201);
+  assert.match(made.body.name, /^pnrd-\d{4}-\d{2}-\d{2}_\d{6}-manuel\.tar\.gz$/);
+  assert.ok(made.body.size > 5000);
+  const download = await get(`/system/backups/${made.body.name}`);
+  assert.equal(download.status, 200);
+  assert.equal(Buffer.from(await download.arrayBuffer()).subarray(0, 2).toString('hex'), '1f8b');   // archive gzip
+  for (const bad of ['..%2F..%2F.env', 'pnrd-2000-01-01_000000-auto.tar.gz', '.env']) assert.equal((await get(`/system/backups/${bad}`)).status, 404, bad);
+
+  // retention : les plus anciennes disparaissent
+  for (let i = 10; i < 30; i += 1) fs.writeFileSync(path.join(process.env.BACKUP_DIR, `pnrd-2020-01-${i}_000000-auto.tar.gz`), 'x');
+  backup.purge();
+  assert.equal(backup.list().filter((b) => b.kind === 'auto').length, 14);
+  assert.equal(backup.list().filter((b) => b.kind === 'manuel').length, 1);
+
+  const all = (await c('GET', `${A}/audit?limit=5`)).body;
+  assert.ok(all.total > 5);
+  assert.equal(all.rows.length, 5);
+  const only = (await c('GET', `${A}/audit?action=sauvegarder`)).body;
+  assert.ok(only.total >= 1 && only.rows.every((r) => r.action === 'sauvegarder'));
+  assert.equal((await c('GET', `${A}/audit?from=2000-01-01&to=2000-01-02`)).body.total, 0);
+
+  process.env.SMTP_URL = 'smtps://secret-user:secret-pass@localhost:1';
+  const config = JSON.stringify((await c('GET', `${A}/system/config`)).body);
+  delete process.env.SMTP_URL;
+  assert.doesNotMatch(config, /secret-pass|secret-user|SMTP_URL|postgres:\/\//);
+  assert.equal((await c('POST', `${A}/system/test-email`, { to: 'a@b.co, c@d.co' })).status, 400);
+  const sent = await c('POST', `${A}/system/test-email`, { to: 't-systeme@test.local' });
+  assert.equal(sent.body.test, true);
+  const mail = require('./mail');
+  for (const f of fs.readdirSync(mail.OUTBOX).filter((x) => x.includes('t-systeme'))) fs.rmSync(path.join(mail.OUTBOX, f));
+  fs.rmSync(process.env.BACKUP_DIR, { recursive: true, force: true });
 });

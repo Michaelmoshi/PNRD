@@ -6,7 +6,8 @@ import { homeView } from './views-home.js';
 import { profileView } from './views-account.js';
 import { applicationsView, messagesView } from './views-applications.js';
 import { loginView, forgotView, resetView } from './views-login.js';
-import { usersView, rolesView, auditView } from './views-admin.js';
+import { usersView, rolesView } from './views-admin.js';
+import { auditView, backupsView, configView } from './views-system.js';
 import { publishView } from './views-publish.js';
 import { resourceView, settingsView, mediaView } from './views-content.js';
 import { textView } from './views-text.js';
@@ -42,7 +43,8 @@ const NAV = [
   { id: 'roles', href: '#/roles', label: 'Rôles & permissions', icon: 'shield', perm: '*' },
   { group: 'Système' },
   { id: 'audit', href: '#/audit', label: 'Historique', icon: 'clock', perm: '*' },
-  { id: 'technique', href: '#/settings/technique', label: 'Réglages techniques', icon: 'lock', perm: '*' },
+  { id: 'backups', href: '#/backups', label: 'Sauvegardes', icon: 'download', perm: '*' },
+  { id: 'config', href: '#/config', label: 'Configuration', icon: 'lock', perm: '*' },
 ];
 
 // Raccourcis de la barre du bas sur téléphone (le reste est dans « Menu »)
@@ -71,6 +73,8 @@ const ROUTES = [
   [/^users(?:\/(new|\d+))?$/, () => 'users', (m, ctx) => usersView(m[1], ctx)],
   [/^roles$/, () => 'roles', () => rolesView()],
   [/^audit$/, () => 'audit', () => auditView()],
+  [/^backups$/, () => 'backups', () => backupsView()],
+  [/^config$/, () => 'config', () => configView()],
 ];
 
 // ------------------------------------------------------------ menus déroulants de la barre du haut
@@ -208,7 +212,7 @@ function elevate() {
 async function drop() {
   await post('/auth/drop');
   dirty.on = false;
-  if (/^#\/(users|roles|audit|settings\/technique)/.test(location.hash)) location.hash = '#/';
+  if (/^#\/(users|roles|audit|backups|config)/.test(location.hash)) location.hash = '#/';
   await show();
 }
 

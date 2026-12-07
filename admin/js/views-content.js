@@ -374,6 +374,7 @@ function check(key, value) {
 }
 
 export async function settingsView(section = 'contact', { can }) {
+  if (section === 'technique') { location.hash = '#/config'; return h('div'); }
   const page = SETTINGS_PAGES[section] || SETTINGS_PAGES.contact;
   if (page.admin && !can('*')) return empty('shield', 'Réservé à l’administrateur', '');
   const values = await get('/settings');
