@@ -23,10 +23,15 @@ const hashOf = (map) => {
   return h.digest('hex');
 };
 
+// Le navigateur n'execute que les scripts du site lui-meme : meme un contenu piege ne pourrait rien lancer
+const CSP = ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com",
+  "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com", "img-src 'self' data: https:", "media-src 'self' https:",
+  'frame-src https://maps.google.com https://www.google.com', "connect-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
+
 // ---------------------------------------------------------------- version en ligne (gardee en memoire)
 let liveStatic = null;
 let liveId = null;
-const cacheHeaders = (res) => res.setHeader('Cache-Control', 'public, max-age=60');
+const cacheHeaders = (res) => { res.setHeader('Cache-Control', 'public, max-age=60'); res.setHeader('Content-Security-Policy', CSP); };
 
 async function refreshLive() {
   const { rows } = await db.query('SELECT id FROM publications WHERE live AND NOT purged');
@@ -156,7 +161,7 @@ const previewPages = wrap(async (req, res, next) => {
   if (!p || p.endsWith('/')) p += 'index.html';
   const map = await generate(db, SITE);
   if (!map.has(p)) return next();
-  res.set('Cache-Control', 'no-store').type(path.extname(p)).send(map.get(p));
+  res.set({ 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP }).type(path.extname(p)).send(map.get(p));
 });
 
 module.exports = { admin, publicSite, previewPages, refreshLive, status };

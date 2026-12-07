@@ -16,8 +16,7 @@
     "admin:create": "node db/create-admin.js",
     "restore": "node db/restore.js",
     "test": "node --test server/smoke.test.js",
-    "build:db": "node tools/build-db.js",
-    "check:db": "node tools/build-db.js --compare"
+    "build:db": "node tools/build-db.js"
   },
   "engines": {
     "node": ">=18"

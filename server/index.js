@@ -12,18 +12,23 @@ const access = require('./access');
 const system = require('./system');
 const backup = require('./backup');
 const adhesionMail = require('./adhesion-mail');
+const { sameLayout } = require('./layout');
 const path = require('path');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const PUBLIC_ORIGINS = (process.env.PUBLIC_ORIGINS || 'http://localhost:8080,http://127.0.0.1:8080').split(',');
-const ADMIN_ORIGINS = (process.env.ADMIN_ORIGINS || 'http://localhost:3000,http://localhost:3001').split(',');
+const ADMIN_ORIGINS = (process.env.ADMIN_ORIGINS || 'http://localhost:3000,http://localhost:3001').split(',')
+  .concat(process.env.ADMIN_URL ? [new URL(process.env.ADMIN_URL).origin] : []);
+const PROD = process.env.NODE_ENV === 'production';
 
 app.disable('x-powered-by');
-app.set('trust proxy', 1);
+// derriere un serveur frontal (HTTPS) seulement : sinon un visiteur pourrait falsifier son adresse et contourner les limites
+app.set('trust proxy', process.env.TRUST_PROXY ? 1 : false);
 app.use(express.json({ limit: '100kb' }));   // ignore les envois d'images (type non JSON)
 app.use((req, res, next) => {
-  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store' });
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()' });
+  if (PROD) res.set('Strict-Transport-Security', 'max-age=31536000');
   next();
 });
 app.use((req, _res, next) => {                       // lecture minimale du cookie
@@ -46,17 +51,21 @@ pub.use((req, res, next) => {                        // CORS : seulement les sit
 
 const hits = new Map();                              // limite simple : N requetes / 15 min / IP
 app.locals.resetRateLimits = () => hits.clear();     // utilise par les tests
+const WINDOW = 15 * 60e3;
+const recent = (key) => (hits.get(key) || []).filter((t) => Date.now() - t < WINDOW);
+const TOO_MANY = { error: 'Trop de tentatives. Réessayez dans un quart d’heure.' };
 function limit(max) {
   return (req, res, next) => {
-    const key = req.path + req.ip;
-    const now = Date.now();
-    const list = (hits.get(key) || []).filter((t) => now - t < 15 * 60e3);
-    if (list.length >= max) return res.status(429).json({ error: 'Trop de tentatives. Réessayez dans un quart d’heure.' });
-    list.push(now);
+    const key = `${req.baseUrl}${req.route.path}|${req.ip}`;   // la route, pas l'adresse tapee (majuscules, barre finale)
+    const list = recent(key);
+    if (list.length >= max) return res.status(429).json(TOO_MANY);
+    list.push(Date.now());
     hits.set(key, list);
     next();
   };
 }
+setInterval(() => { for (const k of hits.keys()) if (!recent(k).length) hits.delete(k); }, WINDOW).unref();
+const DUMMY_HASH = auth.hashPassword('compte-inexistant');      // meme duree de reponse que le compte existe ou non
 
 pub.post('/adhesion', limit(10), wrap(async (req, res) => {
   const b = req.body || {};
@@ -72,7 +81,7 @@ pub.post('/adhesion', limit(10), wrap(async (req, res) => {
     [d.nom, d.postnom, d.prenom, d.telephone, d.email, d.piece, d.sexe, d.profession, d.ville, d.adresse]);
   // sans attendre : le visiteur n'est pas bloque et une panne d'e-mail ne perd pas la demande
   app.locals.lastNotification = adhesionMail.notify({ id: rows[0].id, email: d.email, prenom: d.prenom }).catch((e) => console.error('E-mail d’adhesion :', e.message));
-  res.status(201).json({ ok: true, id: rows[0].id, confirmation: !!process.env.SMTP_URL });
+  res.status(201).json({ ok: true, confirmation: !!process.env.SMTP_URL });
 }));
 
 pub.post('/contact', limit(10), wrap(async (req, res) => {
@@ -104,11 +113,15 @@ admin.use(access(limit));                             // profil, mode Admin, uti
 admin.post('/auth/login', limit(10), wrap(async (req, res) => {
   const email = str(req.body?.email, 200);
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  const account = `compte|${email.toLowerCase()}`;
+  if (recent(account).length >= 20) return res.status(429).json(TOO_MANY);   // essais depuis plusieurs adresses
   const { rows } = await db.query(
     `SELECT u.id, u.password_hash, u.active FROM users u WHERE u.email = $1`, [email]);
   const u = rows[0];
-  const ok = u && u.active && auth.verifyPassword(password, u.password_hash);
+  const matches = auth.verifyPassword(password, u ? u.password_hash : DUMMY_HASH);
+  const ok = u && u.active && matches;
   if (!ok) {
+    hits.set(account, [...recent(account), Date.now()]);
     await db.query("INSERT INTO audit_log (action, entity, details, ip) VALUES ('connexion_echec','auth',$1,$2)", [{ email }, req.ip]);
     return res.status(401).json({ error: 'Adresse e-mail ou mot de passe incorrect' });
   }
@@ -140,9 +153,10 @@ admin.get('/content/:page/:key', auth.require('contenu.lire'), wrap(async (req, 
 admin.put('/content/:page/:key', auth.require('contenu.ecrire'), wrap(async (req, res) => {
   const { title, body } = req.body || {};
   if (typeof body !== 'string') return bad(res, 'body (texte) obligatoire');
-  // seul l'administrateur peut introduire du code actif dans une page du site
-  if (!auth.can(req.user, '*') && /<\s*(script|object|embed|base|meta)\b|[\s/"']on\w+\s*=|javascript:/i.test(body)) {
-    return bad(res, 'Ce texte contient du code qui n’est pas autorisé.');
+  // seul l'administrateur peut changer la mise en page (et donc le code) d'une zone
+  if (!auth.can(req.user, '*')) {
+    const current = await db.query('SELECT body FROM content_blocks WHERE page = $1 AND key = $2', [req.params.page, req.params.key]);
+    if (current.rows[0] && !sameLayout(current.rows[0].body, body)) return bad(res, 'Seuls les textes et les photos de cette zone peuvent être modifiés.');
   }
   const { rows } = await db.query(
     `UPDATE content_blocks SET title = COALESCE($3, title), body = $4, updated_by = $5, updated_at = now()
@@ -162,6 +176,12 @@ admin.put('/settings', auth.require('contenu.ecrire'), wrap(async (req, res) => 
   if (!entries.length || entries.some(([k, v]) => typeof v !== 'string' || k.length > 100)) return bad(res, 'Objet { cle: "valeur" } attendu');
   // les reglages techniques (adresse du serveur recevant les adhesions...) sont reserves a l'administrateur
   if (!auth.can(req.user, '*') && entries.some(([k]) => k.startsWith('site.') || k.startsWith('adhesion.'))) return res.status(403).json({ error: 'Réglage réservé à l’administrateur' });
+  const wrong = entries.find(([k, v]) => v.trim() && (
+    ((k.startsWith('social.') || k.startsWith('site.')) && !/^https?:\/\/[^\s"'<>]+$/i.test(v.trim()))
+    || (k === 'contact.telephone' && !/^\+?\d[\d ]{5,20}$/.test(v.trim()))
+    || (k === 'contact.email' && !adhesionMail.validAddress(v.trim()))
+    || (/^stats\.\d+\.nombre$/.test(k) && !/^\d{1,9}$/.test(v.trim()))));
+  if (wrong) return bad(res, 'Valeur non valide : vérifiez l’adresse (https://…), le numéro ou le nombre saisi');
   const alerts = entries.find(([k]) => k === 'adhesion.alertes');
   if (alerts) {
     const list = adhesionMail.addresses(alerts[1]);
@@ -305,6 +325,12 @@ if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`API PNRD : http://localhost:${PORT}/api/v1/health`);
     backup.schedule();                              // sauvegarde automatique quotidienne
+    const clean = () => Promise.all([
+      db.query('DELETE FROM sessions WHERE expires_at < now()'),
+      db.query("DELETE FROM password_resets WHERE created_at < now() - interval '7 days'"),
+    ]).catch((e) => console.error('Nettoyage :', e.message));
+    clean();
+    setInterval(clean, 6 * 3600e3).unref();
   });
 }
 module.exports = app;

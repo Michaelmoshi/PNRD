@@ -38,11 +38,14 @@ document.addEventListener('partials:ready', function () {
   if (!video || !caption) return;
   var items = document.querySelectorAll('.archive-item');
 
+  // les adresses sont posées comme attributs, jamais concaténées dans du HTML
   function sources(btn) {
-    var html = '';
-    if (btn.dataset.videoWebm) html += '<source src="' + btn.dataset.videoWebm + '" type="video/webm">';
-    if (btn.dataset.videoMp4) html += '<source src="' + btn.dataset.videoMp4 + '" type="video/mp4">';
-    return html;
+    return [[btn.dataset.videoWebm, 'video/webm'], [btn.dataset.videoMp4, 'video/mp4']].filter(function (s) { return s[0]; }).map(function (s) {
+      var source = document.createElement('source');
+      source.src = s[0];
+      source.type = s[1];
+      return source;
+    });
   }
 
   function show(btn) {
@@ -53,7 +56,7 @@ document.addEventListener('partials:ready', function () {
     });
     video.pause();
     if (btn.dataset.poster) { video.poster = btn.dataset.poster; } else { video.removeAttribute('poster'); }
-    video.innerHTML = sources(btn);
+    video.replaceChildren.apply(video, sources(btn));
     video.load();
     caption.classList.add('is-changing');
     setTimeout(function () {

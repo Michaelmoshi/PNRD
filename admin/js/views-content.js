@@ -355,14 +355,13 @@ async function resourcePanel(name, res, id) {
 // ------------------------------------------------------------ réglages
 const LABELS = { 'contact.adresse': 'Adresse du siège', 'contact.email': 'Adresse e-mail', 'contact.telephone': 'Téléphone',
   'social.facebook': 'Facebook', 'social.instagram': 'Instagram', 'social.twitter': 'X (Twitter)', 'social.whatsapp': 'WhatsApp', 'social.youtube': 'YouTube',
-  'site.url': 'Adresse publique du site', 'site.api_url': 'Adresse du serveur du parti' };
+ };
 const HELP = { 'contact.telephone': 'Avec l’indicatif du pays, par exemple +243 842 042 152.', 'social.whatsapp': 'Sous la forme https://wa.me/243… (votre numéro sans le +).',
-  'site.api_url': 'À remplir seulement si le site est hébergé ailleurs que la console.' };
+ };
 const SETTINGS_PAGES = {
   contact: { title: 'Coordonnées', intro: 'Affichées sur la page d’accueil et en bas de toutes les pages.', match: (k) => /^(contact|social)\./.test(k) },
   chiffres: { title: 'Chiffres clés', intro: 'Les quatre grands nombres de la page d’accueil.', match: (k) => k.startsWith('stats.') },
   google: { title: 'Présence sur Google', intro: 'Le titre et le résumé de chaque page dans Google et lors d’un partage.', match: (k) => k.startsWith('seo.') },
-  technique: { title: 'Réglages techniques', intro: 'À ne modifier qu’avec la personne qui s’occupe du serveur.', match: (k) => k.startsWith('site.'), admin: true },
 };
 
 function check(key, value) {
@@ -376,7 +375,6 @@ function check(key, value) {
 export async function settingsView(section = 'contact', { can }) {
   if (section === 'technique') { location.hash = '#/config'; return h('div'); }
   const page = SETTINGS_PAGES[section] || SETTINGS_PAGES.contact;
-  if (page.admin && !can('*')) return empty('shield', 'Réservé à l’administrateur', '');
   const values = await get('/settings');
   const keys = Object.keys(values).filter(page.match);
   const controls = {};

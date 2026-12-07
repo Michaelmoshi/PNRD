@@ -87,7 +87,8 @@ export async function homeView({ me, can }) {
       shortcut('#/r/members/new', 'userPlus', 'Ajouter une personne', 'Un membre de l’équipe'),
       shortcut('#/content', 'pencil', 'Corriger un texte', 'Toutes les pages'),
       shortcut('#/r/slides', 'photo', 'Changer les grandes photos', 'Le haut de l’accueil'),
-      shortcut('#/settings/contact', 'phone', 'Changer nos coordonnées', 'Téléphone et réseaux')));
+      shortcut('#/settings/contact', 'phone', 'Changer nos coordonnées', 'Téléphone et réseaux')),
+      h('p', { class: 'muted' }, 'Besoin d’aide ? ', h('a', { href: 'aide.html', target: '_blank', rel: 'noopener' }, 'Ouvrir le mode d’emploi')));
   }
 
   const c = d.content;

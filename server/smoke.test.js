@@ -40,6 +40,7 @@ function client() {
   };
 }
 const A = '/api/v1/admin';
+const lastApplication = async () => (await db.query('SELECT max(id) AS id FROM applications')).rows[0].id;
 
 test.before(async () => {
   server = app.listen(0);
@@ -118,7 +119,7 @@ test('adhesion publique, puis traitement par un administrateur, audit', async ()
 
   const c = client();
   await c('POST', `${A}/auth/login`, { email: ADMIN, password: PW });
-  const id = sent.body.id;
+  const id = await lastApplication();
   assert.equal((await c('PATCH', `${A}/applications/${id}`, { status: 'inconnu' })).status, 400);
   assert.equal((await c('PATCH', `${A}/applications/${id}`, { status: 'en_etude' })).body.status, 'en_etude');
   assert.equal((await c('POST', `${A}/applications/${id}/notes`, { note: 'Dossier complet' })).status, 201);
@@ -505,7 +506,7 @@ test('adhesions : le site publie envoie ici, signalement apres 12 mois, effaceme
 
   const sent = await client()('POST', '/api/v1/public/adhesion', { nom: 'Efface', prenom: 'Moi', telephone: '+243', email: 'candidat@test.local', consent: true });
   assert.equal(sent.status, 201);
-  const id = sent.body.id;
+  const id = await lastApplication();
   const admin = client();
   await admin('POST', `${A}/auth/login`, { email: ADMIN, password: PW });
   await admin('PATCH', `${A}/applications/${id}`, { status: 'declinee' });
@@ -572,6 +573,57 @@ test('e-mails d’adhesion : confirmation, alerte sans donnee personnelle, anti-
   const down = await send(`panne-${stamp}@test.local`, 'Paul');
   delete process.env.SMTP_URL;
   assert.equal(down.status, 201);
-  assert.equal((await admin('GET', `${A}/applications/${down.body.id}`)).status, 200);
+  assert.equal((await admin('GET', `${A}/applications/${await lastApplication()}`)).status, 200);
   await db.query("DELETE FROM applications WHERE email LIKE '%@test.local'");
+});
+
+test('securite : saisies piegees refusees ou neutralisees, limites non contournables, en-tetes', async () => {
+  app.locals.resetRateLimits();
+  const editor = client();
+  await db.query(`UPDATE users SET role_id = (SELECT id FROM roles WHERE code = 'test-contenu') WHERE email = $1`, [EDIT]);
+  await editor('POST', `${A}/auth/login`, { email: EDIT, password: PW });
+
+  // textes : aucune balise nouvelle ou modifiee, meme deguisee
+  const block = (await editor('GET', `${A}/content/accueil/a-propos`)).body.body;
+  const img = block.match(/<img[^>]*>/)[0];
+  for (const bad of [
+    block + '<iframe srcdoc="&lt;script&gt;alert(1)&lt;/script&gt;"></iframe>',
+    block + '<a href="&#106;avascript:alert(1)">x</a>',
+    block + '<img src=x onerror=alert(1)',
+    block.replace('<h2', '<h2 onmouseover="x()"'),
+    block.replace(img, img.replace(/src="[^"]*"/, 'src="javascript:alert(1)"')),
+    block.replace(img, img.replace(/src="[^"]*"/, 'src="assets/../server/index.js"')),
+    block.replace(img, img.replace('<img', '<img onload="x()"')),
+  ]) assert.equal((await editor('PUT', `${A}/content/accueil/a-propos`, { body: bad })).status, 400, bad.slice(-80));
+  const allowed = block.replace(img, img.replace(/src="[^"]*"/, 'src="assets/uploads/2026/photo.webp"').replace(/alt="[^"]*"/, 'alt="Nouvelle &quot;photo&quot;"'));
+  assert.equal((await editor('PUT', `${A}/content/accueil/a-propos`, { body: allowed })).status, 200);
+  assert.equal((await editor('PUT', `${A}/content/accueil/a-propos`, { body: block })).status, 200);
+
+  // liens et reglages
+  assert.equal((await editor('POST', `${A}/partners`, { name: 'x', url: 'javascript:alert(1)' })).status, 400);
+  for (const bad of [{ 'social.facebook': 'javascript:alert(1)' }, { 'contact.telephone': '<img src=x>' }, { 'stats.1.nombre': '<script>' }]) {
+    assert.equal((await editor('PUT', `${A}/settings`, bad)).status, 400, JSON.stringify(bad));
+  }
+  // meme une valeur deja presente en base ne produit pas de code sur le site
+  const c2 = await db.connect();
+  try {
+    await c2.query('BEGIN');
+    await c2.query("UPDATE settings SET value = '<img src=x onerror=a()>' WHERE key IN ('contact.telephone', 'stats.1.nombre')");
+    await c2.query("UPDATE settings SET value = 'javascript:a()' WHERE key = 'social.facebook'");
+    await c2.query("UPDATE partners SET url = 'javascript:a()'");
+    const out = await generate(c2);
+    for (const [file, html] of out) assert.doesNotMatch(html, /<img src=x onerror|href="javascript:/, file);
+  } finally { await c2.query('ROLLBACK'); c2.release(); }
+
+  // la limite de connexion ne se contourne ni par l'ecriture de l'adresse ni par un en-tete falsifie
+  app.locals.resetRateLimits();
+  const urls = [`${A}/auth/login`, `${A}/auth/Login`, `${A}/auth/login/`, `${A}/AUTH/LOGIN`];
+  let status = 0;
+  for (let i = 0; i < 12; i += 1) status = (await client()('POST', urls[i % 4], { email: 'x@test.local', password: 'faux' }, { 'X-Forwarded-For': `10.0.0.${i}` })).status;
+  assert.equal(status, 429);
+  app.locals.resetRateLimits();
+
+  const sent = await client()('POST', '/api/v1/public/adhesion', { nom: 'A', prenom: 'B', telephone: '1', email: 'candidat@test.local', consent: true });
+  assert.equal(sent.body.id, undefined);
+  assert.equal((await fetch(`${base}/api/v1/health`)).headers.get('x-frame-options'), 'DENY');
 });

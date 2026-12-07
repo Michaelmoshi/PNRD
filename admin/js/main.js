@@ -152,6 +152,7 @@ function topbar() {
       me.can_elevate && !me.elevated && h('button', { type: 'button', onclick: () => { closeMenu(); elevate(); } }, icon('shield'), 'Passer en mode Admin'),
       me.elevated && h('button', { type: 'button', onclick: () => { closeMenu(); drop(); } }, icon('shield'), 'Quitter le mode Admin'),
       h('a', { href: '/', target: '_blank', rel: 'noopener noreferrer' }, icon('external'), 'Voir le site'),
+      h('a', { href: 'aide.html', target: '_blank', rel: 'noopener' }, icon('text'), 'Mode d’emploi'),
       h('button', { type: 'button', onclick: logout }, icon('logout'), 'Se déconnecter')));
   return h('header', { class: 'topbar' }, menuBtn, createSearch({ can }), h('div', { class: 'top-actions' }, create, bell, account));
 }

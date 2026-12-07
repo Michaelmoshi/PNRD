@@ -20,6 +20,11 @@ const FILES = ['index.html', 'pages/a-propos.html', 'pages/programmes.html', 'pa
 
 (async () => {
   const db = await connect();
+  const existing = (await db.query('SELECT count(*)::int AS n FROM content_blocks')).rows[0].n;
+  if (existing && !process.argv.includes('--ecraser')) {
+    await db.end();
+    throw new Error('La base contient deja du contenu : cet import l’effacerait. Rien n’a ete fait.\n(Pour une base neuve seulement. Forcer : npm run db:import -- --ecraser)');
+  }
   const media = new Map();
   const addMedia = async (p, kind, alt = '') => {
     if (!p) return null;

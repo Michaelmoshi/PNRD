@@ -1,11 +1,9 @@
 // Genere le site public a partir de la base PostgreSQL.
-//   node tools/build-db.js              ecrit le site complet dans dist/
-//   node tools/build-db.js --compare    ne rien ecrire ; code 1 si une page generee differe du site actuel
-//   node tools/build-db.js --adopt      reecrit les pages du depot avec la version generee (a relire avec git diff)
+//   node tools/build-db.js     ecrit le site complet dans dist/ (pour un hebergement statique separe)
+//   generate(db)               utilise par le serveur pour l'apercu et la publication
 //
-// Principe : on part des pages actuelles (deja assemblees par tools/build.js) et on remplace les zones pilotees
-// par la base (db/regions.js, listes, reglages). Tant que la base contient le contenu importe, le resultat doit
-// etre identique a l'existant.
+// Principe : les pages du depot servent de gabarits ; les zones pilotees par la base (db/regions.js, listes,
+// reglages) sont remplacees.
 const fs = require('fs');
 const path = require('path');
 const { connect } = require('../db/lib');
@@ -13,13 +11,13 @@ const { REGIONS, token, pageKey } = require('../db/regions');
 const { esc, rebase, archiveHtml, PAGES, read } = require('./build');
 
 const root = path.join(__dirname, '..');
-const COMPARE = process.argv.includes('--compare');
-const ADOPT = process.argv.includes('--adopt');
 
 // ---------------------------------------------------------------- outils
 const indent = (text, n) => text.split('\n').map((l) => ' '.repeat(n) + l).join('\n');
 // adresse d'image : guillemets neutralises seulement, les & des adresses restent tels qu'ecrits dans le site
 const url = (v) => String(v || '').replace(/"/g, '&quot;');
+// lien saisi dans la console : seules les adresses web sont acceptees (jamais « javascript: »)
+const web = (v) => (/^https?:\/\//i.test(v || '') ? v : '#');
 const frDate = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const initials = (name) => name.split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase()).slice(0, 2).join('');
 const titleCase = (name) => name.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
@@ -174,7 +172,7 @@ ${indent(c.icon, 12)}
 }
 
 function partnersHtml(partners) {
-  const items = partners.map((p) => `        <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" title="${esc(p.name)}">
+  const items = partners.map((p) => `        <a href="${esc(web(p.url))}" target="_blank" rel="noopener noreferrer" title="${esc(p.name)}">
           <img${p.logo_class ? ` class="${esc(p.logo_class)}"` : ''} loading="lazy" decoding="async" src="${esc(p.logo || '')}" alt="${esc(p.logo_alt || '')}" />
         </a>`).join('\n');
   return `        <!-- Série 1 -->\n${items}\n        <!-- Série 2 — copie pour boucle infinie -->\n${items}`;
@@ -188,18 +186,18 @@ function patchStats(html, s) {
     const n = s[`stats.${i}.nombre`];
     if (n === undefined) return li;
     const suffix = s[`stats.${i}.suffixe`] || '';
-    const shown = String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '&nbsp;') + esc(suffix);
+    const shown = esc(n).replace(/\B(?=(\d{3})+(?!\d))/g, '&nbsp;') + esc(suffix);
     return li
       .replace(/<span class="stat-number"[^>]*>[\s\S]*?<\/span>/, `<span class="stat-number" data-count="${esc(n)}"${suffix ? ` data-suffix="${esc(suffix)}"` : ''}>${shown}</span>`)
       .replace(/<span class="stat-label">[\s\S]*?<\/span>/, `<span class="stat-label">${esc(s[`stats.${i}.libelle`] || '')}</span>`);
   });
 }
 
-const phoneShown = (tel) => tel.replace(/^(\+\d{3})(\d{3})(\d{3})(\d{3})$/, '$1&nbsp;$2&nbsp;$3&nbsp;$4');
+const phoneShown = (tel) => esc(tel).replace(/^(\+\d{3})(\d{3})(\d{3})(\d{3})$/, '$1&nbsp;$2&nbsp;$3&nbsp;$4');
 
 // jetons {{cle}} des textes : valeurs des reglages
 function fillTokens(body, s) {
-  return body.replace(/\{\{([\w.]+)\}\}/g, (_, k) => (k === 'contact.telephone_affiche' ? phoneShown(s['contact.telephone'] || '') : esc(s[k] ?? '')));
+  return body.replace(/\{\{([\w.]+)\}\}/g, (_, k) => (k === 'contact.telephone_affiche' ? phoneShown(s['contact.telephone'] || '') : esc(k.startsWith('social.') ? web(s[k]) : s[k] ?? '')));
 }
 
 // coordonnees du pied de page (commun a toutes les pages)
@@ -212,7 +210,7 @@ function patchFooter(html, s) {
     .replace(/href="tel:[^"]*">[^<]*<\/a>/, `href="tel:${esc(s['contact.telephone'])}">${phoneShown(s['contact.telephone'] || '')}</a>`);
   const social = { Facebook: 'facebook', 'X (Twitter)': 'twitter', Instagram: 'instagram', YouTube: 'youtube', WhatsApp: 'whatsapp' };
   for (const [label, key] of Object.entries(social)) {
-    f = f.replace(new RegExp(`href="[^"]*"( target="_blank" rel="noopener" aria-label="${label.replace(/[()]/g, '\\$&')}")`), `href="${esc(s['social.' + key])}"$1`);
+    f = f.replace(new RegExp(`href="[^"]*"( target="_blank" rel="noopener" aria-label="${label.replace(/[()]/g, '\\$&')}")`), `href="${esc(web(s['social.' + key]))}"$1`);
   }
   return html.slice(0, a) + f + html.slice(b);
 }
@@ -299,24 +297,6 @@ async function main() {
   const db = await connect();
   const out = await generate(db);
   await db.end();
-
-  if (COMPARE || ADOPT) {
-    let bad = 0;
-    for (const [file, content] of out) {
-      const current = read(file);
-      if (current === content) { console.log('identique :', file); continue; }
-      bad += 1;
-      const a = current.split('\n'), b = content.split('\n');
-      let i = 0;
-      while (i < a.length && a[i] === b[i]) i += 1;
-      console.log(`DIFFERENT : ${file} (premiere difference ligne ${i + 1})`);
-      console.log('  actuel  :', JSON.stringify((a[i] || '').slice(0, 150)));
-      console.log('  genere  :', JSON.stringify((b[i] || '').slice(0, 150)));
-      if (ADOPT) fs.writeFileSync(path.join(root, file), content, 'utf8');
-    }
-    if (ADOPT) console.log(bad ? `${bad} fichier(s) reecrit(s) : relire avec git diff.` : 'Rien a adopter.');
-    process.exit(ADOPT ? 0 : bad ? 1 : 0);
-  }
 
   const dist = path.join(root, 'dist');
   fs.rmSync(dist, { recursive: true, force: true });

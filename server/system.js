@@ -23,8 +23,8 @@ module.exports = (limit) => {
     if (/^[a-z_]+$/.test(req.query.action || '')) add('a.action = ?', req.query.action);
     if (DAY.test(req.query.from || '')) add('a.created_at >= ?::date', req.query.from);
     if (DAY.test(req.query.to || '')) add("a.created_at < ?::date + interval '1 day'", req.query.to);
-    const size = Math.min(Number(req.query.limit) || 50, 200);
-    const offset = Math.max(Number(req.query.offset) || 0, 0);
+    const size = Math.max(1, Math.min(Math.trunc(Number(req.query.limit)) || 50, 200));
+    const offset = Math.max(Math.trunc(Number(req.query.offset)) || 0, 0);
     const filter = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const total = (await db.query(`SELECT count(*)::int AS n FROM audit_log a ${filter}`, values)).rows[0].n;
     const { rows } = await db.query(
