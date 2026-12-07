@@ -59,6 +59,8 @@ test.after(async () => {
   await db.query("DELETE FROM applications WHERE email = 'candidat@test.local'");
   await db.query("DELETE FROM contact_messages WHERE email = 'candidat@test.local'");
   await db.query("DELETE FROM programmes WHERE slug = 'test-prog'");
+  const outbox = require('./mail').OUTBOX;                       // e-mails de test ecrits localement
+  if (fs.existsSync(outbox)) for (const f of fs.readdirSync(outbox).filter((x) => x.includes('test.local'))) fs.rmSync(path.join(outbox, f));
   server.close();
   await db.end();
 });
@@ -527,4 +529,49 @@ test('adhesions : le site publie envoie ici, signalement apres 12 mois, effaceme
   assert.equal((await db.query('SELECT count(*)::int n FROM application_notes WHERE application_id = $1', [id])).rows[0].n, 0);
   const log = (await admin('GET', `${A}/audit?action=supprimer&limit=5`)).body.rows.find((r) => r.entity === 'applications');
   assert.doesNotMatch(JSON.stringify(log), /Efface|candidat@test/);
+});
+
+test('e-mails d’adhesion : confirmation, alerte sans donnee personnelle, anti-abus, panne sans perte', async () => {
+  app.locals.resetRateLimits();
+  const mail = require('./mail');
+  const read = (to) => (fs.existsSync(mail.OUTBOX) ? fs.readdirSync(mail.OUTBOX).filter((f) => f.endsWith(`-${to}.txt`)).sort().map((f) => fs.readFileSync(path.join(mail.OUTBOX, f), 'utf8')) : []);
+  const send = async (email, prenom) => {
+    const r = await client()('POST', '/api/v1/public/adhesion', { nom: 'Ilunga', prenom, telephone: '+243811111111', email, consent: true });
+    await app.locals.lastNotification;
+    return r;
+  };
+  const admin = client();
+  await admin('POST', `${A}/auth/login`, { email: ADMIN, password: PW });
+  assert.equal((await admin('PUT', `${A}/settings`, { 'adhesion.alertes': 'pas-une-adresse' })).status, 400);
+  assert.equal((await admin('PUT', `${A}/settings`, { 'adhesion.alertes': 'alerte@test.local', 'adhesion.texte': 'Salut {prenom}, bien reçu.' })).status, 200);
+  const editor = client();
+  await editor('POST', `${A}/auth/login`, { email: EDIT, password: PW });
+  assert.equal((await editor('PUT', `${A}/settings`, { 'adhesion.alertes': 'intrus@test.local' })).status, 403);
+
+  const stamp = Date.now();
+  const one = `nouveau-${stamp}@test.local`;
+  const alertsBefore = read('alerte@test.local').length;
+  assert.equal((await send(one, 'Grâce')).status, 201);
+  assert.equal(read(one).length, 1);
+  assert.match(read(one)[0], /Salut Grâce, bien reçu\./);
+  const alert = read('alerte@test.local').at(-1);
+  assert.equal(read('alerte@test.local').length, alertsBefore + 1);
+  assert.match(alert, /admin\/#\/applications\/\d+/);
+  assert.doesNotMatch(alert, /Ilunga|Grâce|243811111111|nouveau-/);
+
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await send(one, 'Grâce')).status, 201);                     // meme adresse le meme jour
+  assert.equal(read(one).length, 1);
+
+  const spam = `cible-${stamp}@test.local`;
+  await send(spam, 'Gagnez de l’argent sur http://arnaque.example');
+  assert.match(read(spam)[0], /Salut, bien reçu\./);
+  assert.doesNotMatch(read(spam)[0], /arnaque/);
+
+  process.env.SMTP_URL = 'smtp://127.0.0.1:1';                              // serveur d'e-mail injoignable
+  const down = await send(`panne-${stamp}@test.local`, 'Paul');
+  delete process.env.SMTP_URL;
+  assert.equal(down.status, 201);
+  assert.equal((await admin('GET', `${A}/applications/${down.body.id}`)).status, 200);
+  await db.query("DELETE FROM applications WHERE email LIKE '%@test.local'");
 });

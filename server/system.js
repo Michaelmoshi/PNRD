@@ -4,6 +4,7 @@ const db = require('./db');
 const auth = require('./auth');
 const mail = require('./mail');
 const backup = require('./backup');
+const adhesionMail = require('./adhesion-mail');
 const { version } = require('../package.json');
 
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
@@ -64,6 +65,7 @@ module.exports = (limit) => {
       email: { active: !!process.env.SMTP_URL, from: process.env.MAIL_FROM || '' },
       adminUrl: process.env.ADMIN_URL || `http://localhost:${process.env.PORT || 3000}`,
       production: process.env.NODE_ENV === 'production',
+      adhesion: await adhesionMail.templates(),
       startedAt: new Date(Date.now() - process.uptime() * 1000).toISOString(),
     });
   }));

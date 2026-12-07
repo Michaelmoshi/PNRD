@@ -8,7 +8,7 @@ const TRASH = process.env.TRASH_DIR || path.join(ROOT, 'corbeille');
 // ordre d'insertion : les tables referencees d'abord
 const TABLES = ['media', 'member_categories', 'members', 'slides', 'programmes', 'events', 'agenda', 'partners', 'content_blocks', 'settings'];
 const SERIAL = ['media', 'member_categories', 'members', 'slides', 'programmes', 'events', 'agenda', 'partners'];
-const TECHNICAL = "key LIKE 'site.%'";           // les reglages techniques ne reviennent pas en arriere
+const TECHNICAL = "key LIKE 'site.%' OR key LIKE 'adhesion.%'";   // reglages du serveur : pas de retour en arriere
 
 // une seule requete : la copie est coherente meme si quelqu'un modifie au meme moment
 async function take(db) {

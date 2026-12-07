@@ -11,6 +11,7 @@ const password = require('./password');
 const access = require('./access');
 const system = require('./system');
 const backup = require('./backup');
+const adhesionMail = require('./adhesion-mail');
 const path = require('path');
 
 const app = express();
@@ -69,7 +70,9 @@ pub.post('/adhesion', limit(10), wrap(async (req, res) => {
     `INSERT INTO applications (nom, postnom, prenom, telephone, email, piece, sexe, profession, ville, adresse, consent_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, now()) RETURNING id`,
     [d.nom, d.postnom, d.prenom, d.telephone, d.email, d.piece, d.sexe, d.profession, d.ville, d.adresse]);
-  res.status(201).json({ ok: true, id: rows[0].id });
+  // sans attendre : le visiteur n'est pas bloque et une panne d'e-mail ne perd pas la demande
+  app.locals.lastNotification = adhesionMail.notify({ id: rows[0].id, email: d.email, prenom: d.prenom }).catch((e) => console.error('E-mail d’adhesion :', e.message));
+  res.status(201).json({ ok: true, id: rows[0].id, confirmation: !!process.env.SMTP_URL });
 }));
 
 pub.post('/contact', limit(10), wrap(async (req, res) => {
@@ -158,7 +161,13 @@ admin.put('/settings', auth.require('contenu.ecrire'), wrap(async (req, res) => 
   const entries = Object.entries(req.body || {});
   if (!entries.length || entries.some(([k, v]) => typeof v !== 'string' || k.length > 100)) return bad(res, 'Objet { cle: "valeur" } attendu');
   // les reglages techniques (adresse du serveur recevant les adhesions...) sont reserves a l'administrateur
-  if (!auth.can(req.user, '*') && entries.some(([k]) => k.startsWith('site.'))) return res.status(403).json({ error: 'Réglage réservé à l’administrateur' });
+  if (!auth.can(req.user, '*') && entries.some(([k]) => k.startsWith('site.') || k.startsWith('adhesion.'))) return res.status(403).json({ error: 'Réglage réservé à l’administrateur' });
+  const alerts = entries.find(([k]) => k === 'adhesion.alertes');
+  if (alerts) {
+    const list = adhesionMail.addresses(alerts[1]);
+    if (list.length > 10 || !list.every(adhesionMail.validAddress)) return bad(res, 'Adresses à prévenir : 10 adresses e-mail complètes au maximum, séparées par des virgules');
+    alerts[1] = list.join(', ');
+  }
   for (const [k, v] of entries) {
     await db.query(`INSERT INTO settings (key, value) VALUES ($1,$2)
                     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [k, v.slice(0, 5000)]);

@@ -111,8 +111,29 @@ export async function configView() {
   field('Adresse du serveur qui reçoit les adhésions', apiInput, { help: 'Vide : le site publié par cette console envoie les demandes ici. À remplir seulement si le site est hébergé ailleurs.' }),
   error, h('button', { type: 'submit', class: 'btn btn--primary' }, 'Enregistrer'));
 
+  // e-mails envoyés quand quelqu'un demande à adhérer
+  const alerts = h('input', { type: 'text', value: c.adhesion['adhesion.alertes'], placeholder: 'secretariat@exemple.com, president@exemple.com', autocapitalize: 'none' });
+  const subject = h('input', { type: 'text', value: c.adhesion['adhesion.objet'], maxlength: '150' });
+  const body = h('textarea', { rows: '9' }, c.adhesion['adhesion.texte']);
+  for (const el of [alerts, subject, body]) el.addEventListener('input', () => { dirty.on = true; });
+  const joinError = h('p', { class: 'form-error', role: 'alert' });
+  const joinForm = h('form', { class: 'card', novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    joinError.textContent = '';
+    try {
+      await put('/settings', { 'adhesion.alertes': alerts.value.trim(), 'adhesion.objet': subject.value.trim(), 'adhesion.texte': body.value.trim() });
+      dirty.on = false;
+      toast('E-mails d’adhésion enregistrés');
+    } catch (err) { joinError.textContent = err.message; }
+  } },
+  h('h2', null, 'Demandes d’adhésion'),
+  field('Adresses à prévenir à chaque nouvelle demande', alerts, { help: 'Une ou plusieurs, séparées par des virgules. L’alerte ne contient aucune information sur la personne.' }),
+  field('Objet de la confirmation envoyée au candidat', subject),
+  field('Texte de la confirmation', body, { help: '{prenom} est remplacé par le prénom de la personne. Videz le champ et enregistrez pour retrouver le texte d’origine.' }),
+  joinError, h('button', { type: 'submit', class: 'btn btn--primary' }, 'Enregistrer'));
+
   return h('div', { class: 'narrow' }, pageHead('Configuration', 'L’état du serveur et ses réglages.', null, ['#/', 'Tableau de bord']),
-    mailForm, techForm,
+    mailForm, joinForm, techForm,
     h('section', { class: 'card' }, h('h2', null, 'Informations'), h('dl', null,
       info('Version de la console', c.version), info('Base de données', `PostgreSQL ${c.postgres} · ${size(c.databaseSize)}`), info('Moteur du serveur', `Node ${c.node}`),
       info('Adresse de la console', c.adminUrl), info('Serveur démarré le', fmtDate(c.startedAt)), info('Mode', c.production ? 'En ligne' : 'Sur cet ordinateur (développement)'))));

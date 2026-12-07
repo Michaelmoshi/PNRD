@@ -98,7 +98,8 @@
         .then(function (res) {
           return res.json().catch(function () { return {}; }).then(function (data) {
             if (!res.ok) throw new Error(data.error || 'Erreur');
-            say('success', "Votre demande d'adhésion a bien été enregistrée. Merci de votre engagement !");
+            say('success', "Votre demande d'adhésion a bien été enregistrée. Merci de votre engagement !"
+              + (data.confirmation ? ' Un e-mail de confirmation vous est envoyé : pensez à vérifier vos courriers indésirables.' : ''));
             form.reset();
           });
         })
