@@ -64,15 +64,24 @@ export async function textView(page, key, { can }) {
   return page ? editor(page, key, can) : list();
 }
 
+const PAGE_ICON = { accueil: 'site', 'a-propos': 'partner', programmes: 'programme', membres: 'users', adhesion: 'userPlus', 'mentions-legales': 'text', confidentialite: 'shield' };
+
+// Une page = un bloc qui s'ouvre : bouton « Ouvrir / Fermer » toujours visible, et « Modifier » sur chaque partie
 async function list() {
   const rows = await get('/content');
   const rank = (k) => { const i = BLOCK_ORDER.indexOf(k); return i < 0 ? 99 : i; };
-  return h('div', null, pageHead('Textes des pages', 'Choisissez la page, puis la partie à corriger.', null, ['#/', 'Tableau de bord']),
+  return h('div', null, pageHead('Textes des pages', '1. Ouvrez une page du site.  2. Cliquez sur « Modifier » à côté de la partie à corriger.', null, ['#/', 'Tableau de bord']),
     Object.keys(PAGES).map((p) => {
       const blocks = rows.filter((r) => r.page === p).sort((a, b) => rank(a.key) - rank(b.key));
-      return blocks.length ? h('details', { class: 'card more', open: p === 'accueil' }, h('summary', null, PAGES[p]),
-        h('ul', { class: 'rows' }, blocks.map((r) => h('li', null, h('a', { class: 'row', href: `#/content/${r.page}/${r.key}` },
-          h('span', { class: 'row-body' }, h('strong', null, BLOCKS[r.key] || r.key), r.title && h('span', null, r.title)), icon('right')))))) : null;
+      if (!blocks.length) return null;
+      return h('details', { class: 'acc', open: p === 'accueil' },
+        h('summary', null,
+          h('span', { class: 'acc-icon' }, icon(PAGE_ICON[p] || 'text')),
+          h('span', { class: 'acc-title' }, h('strong', null, PAGES[p]), h('small', null, `${blocks.length} partie${blocks.length > 1 ? 's' : ''} à modifier`)),
+          h('span', { class: 'acc-toggle' }, h('span', { class: 'when-closed' }, 'Ouvrir'), h('span', { class: 'when-open' }, 'Fermer'), icon('down'))),
+        h('ul', { class: 'acc-list' }, blocks.map((r) => h('li', null, h('a', { class: 'row', href: `#/content/${r.page}/${r.key}` },
+          h('span', { class: 'row-body' }, h('strong', null, BLOCKS[r.key] || r.key), r.title && h('span', null, r.title)),
+          h('span', { class: 'row-action' }, icon('pencil'), h('span', null, 'Modifier')))))));
     }));
 }
 

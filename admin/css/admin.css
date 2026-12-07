@@ -323,7 +323,29 @@ textarea.code { font-family: Consolas, 'Courier New', monospace; font-size: .812
 .field-error { margin: .35rem 0 0; color: var(--red); font-size: .8125rem; font-weight: 500; }
 .field-error:empty { display: none; }
 .savebar { position: sticky; bottom: 0; z-index: 30; display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .75rem 0; background: var(--bg); border-top: 1px solid var(--line); }
-.more > summary { display: flex; align-items: center; gap: .5rem; min-height: 32px; font-weight: 500; cursor: pointer; }
+.more > summary { display: flex; align-items: center; gap: .5rem; min-height: 32px; font-weight: 500; list-style: none; cursor: pointer; }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 6px 0 auto; border-right: 2px solid var(--navy); border-bottom: 2px solid var(--navy); transform: rotate(45deg); transition: transform 160ms var(--ease-out); }
+.more[open] > summary::after { margin-top: 4px; transform: rotate(-135deg); }
+
+/* pages du site : bloc qui s'ouvre, avec un bouton visible */
+.acc { margin-bottom: .75rem; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.acc > summary { display: flex; align-items: center; gap: .9rem; min-height: 68px; padding: .75rem 1rem; list-style: none; cursor: pointer; }
+.acc > summary::-webkit-details-marker { display: none; }
+.acc > summary:focus-visible { outline-offset: -3px; }
+.acc-icon { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 10px; background: var(--navy-soft); color: var(--navy); }
+.acc-title { display: grid; flex: 1; min-width: 0; }
+.acc-title strong { font-size: 1rem; font-weight: 600; }
+.acc-title small { color: var(--muted); font-size: .8125rem; }
+.acc-toggle { display: inline-flex; align-items: center; gap: .4rem; flex: none; min-height: 36px; padding: .35rem .85rem; border: 1px solid #cbdef4; border-radius: var(--radius-sm); background: var(--navy-soft); color: var(--navy); font-size: .8125rem; font-weight: 600; }
+.acc-toggle .icon { transition: transform 160ms var(--ease-out); }
+.acc[open] .acc-toggle .icon { transform: rotate(180deg); }
+.acc .when-open, .acc[open] .when-closed { display: none; }
+.acc[open] .when-open { display: inline; }
+.acc[open] > summary { border-bottom: 1px solid var(--line); }
+.acc-list li:last-child .row { border-bottom: 0; }
+.acc-list .row { padding-left: 1.25rem; }
+.row-action { display: inline-flex; align-items: center; gap: .35rem; flex: none; min-height: 34px; padding: .3rem .75rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; color: var(--navy); font-size: .8125rem; font-weight: 600; }
 .more[open] > summary { margin-bottom: .85rem; }
 .stat-fields { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0 1rem; }
 .stat-fields legend { float: left; grid-column: 1 / -1; margin-bottom: .75rem; padding: 0; font-weight: 600; }
@@ -477,6 +499,10 @@ dl { margin: 0; }
   .tile:hover { border-color: var(--navy); }
   .item:hover, a.row:hover, .agenda-list a:hover, .feed a:hover, .metric:hover, .alert:hover { background: #f7f9fc; }
   .day-number:hover { background: var(--navy-soft); }
+  .acc > summary:hover { background: #f7f9fc; }
+  .acc:hover { border-color: var(--navy); }
+  .acc > summary:hover .acc-toggle, a.row:hover .row-action { background: var(--navy); border-color: var(--navy); color: #fff; }
+  .more > summary:hover { color: var(--navy); }
   .pick:hover { border-color: var(--navy); }
 }
 
@@ -593,6 +619,13 @@ dl { margin: 0; }
   .contact-actions .btn { flex: 1 1 100%; }
   .segmented { display: flex; }
   .segmented a { flex: 1; justify-content: center; text-align: center; }
+
+  .acc > summary { gap: .65rem; padding: .65rem .75rem; }
+  .acc-toggle { min-height: 44px; padding: .4rem .65rem; }
+  .acc-list .row { padding-left: .85rem; }
+  .row-action { justify-content: center; min-width: 44px; min-height: 44px; padding: .3rem; }
+  .row-action span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .more > summary { min-height: 44px; }
 
   .calendar-head { padding: .75rem; }
   .day { min-height: 70px; padding: .15rem; }
