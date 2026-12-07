@@ -8,6 +8,7 @@ const crud = require('./crud');
 const media = require('./media');
 const publish = require('./publish');
 const password = require('./password');
+const access = require('./access');
 const path = require('path');
 
 const app = express();
@@ -93,6 +94,7 @@ admin.use((req, res, next) => {                      // anti-CSRF : origine conn
 });
 admin.use(wrap(auth.loadUser));
 admin.use(password(limit));                           // mot de passe oublie (sans connexion)
+admin.use(access(limit));                             // profil, mode Admin, utilisateurs, roles
 
 admin.post('/auth/login', limit(10), wrap(async (req, res) => {
   const email = str(req.body?.email, 200);
@@ -117,11 +119,6 @@ admin.post('/auth/logout', wrap(async (req, res) => {
   await auth.destroySession(req, res);
   res.json({ ok: true });
 }));
-
-admin.get('/auth/me', auth.require(), (req, res) => {
-  const { id, email, full_name, role, permissions } = req.user;
-  res.json({ id, email, full_name, role, permissions });
-});
 
 admin.use(crud());
 admin.use('/media', media);
@@ -158,6 +155,8 @@ admin.get('/settings', auth.require('contenu.lire'), wrap(async (_req, res) => {
 admin.put('/settings', auth.require('contenu.ecrire'), wrap(async (req, res) => {
   const entries = Object.entries(req.body || {});
   if (!entries.length || entries.some(([k, v]) => typeof v !== 'string' || k.length > 100)) return bad(res, 'Objet { cle: "valeur" } attendu');
+  // les reglages techniques (adresse du serveur recevant les adhesions...) sont reserves a l'administrateur
+  if (!auth.can(req.user, '*') && entries.some(([k]) => k.startsWith('site.'))) return res.status(403).json({ error: 'Réglage réservé à l’administrateur' });
   for (const [k, v] of entries) {
     await db.query(`INSERT INTO settings (key, value) VALUES ($1,$2)
                     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [k, v.slice(0, 5000)]);
@@ -221,40 +220,7 @@ admin.get('/staff', auth.require('adhesions.lire'), wrap(async (_req, res) => {
   res.json((await db.query('SELECT id, full_name FROM users WHERE active ORDER BY full_name')).rows);
 }));
 
-// ---- utilisateurs et audit (administrateur seulement)
-admin.get('/roles', auth.require('*'), wrap(async (_req, res) => { res.json((await db.query('SELECT id, code, label FROM roles ORDER BY id')).rows); }));
-admin.get('/users', auth.require('*'), wrap(async (_req, res) => {
-  res.json((await db.query(`SELECT u.id, u.email, u.full_name, u.active, u.last_login_at, r.code AS role
-                              FROM users u JOIN roles r ON r.id = u.role_id ORDER BY u.id`)).rows);
-}));
-admin.post('/users', auth.require('*'), wrap(async (req, res) => {
-  const email = str(req.body?.email, 200), full_name = str(req.body?.full_name, 150), password = req.body?.password;
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !full_name) return bad(res, 'Indiquez le nom et l’adresse e-mail');
-  if (typeof password !== 'string' || password.length < 10) return bad(res, 'Le mot de passe doit contenir au moins 10 caractères');
-  const role = await db.query('SELECT id FROM roles WHERE code = $1', [req.body?.role]);
-  if (!role.rows[0]) return bad(res, 'Role inconnu');
-  try {
-    const { rows } = await db.query('INSERT INTO users (email, full_name, password_hash, role_id) VALUES ($1,$2,$3,$4) RETURNING id',
-      [email, full_name, auth.hashPassword(password), role.rows[0].id]);
-    await auth.audit(req, 'creer', 'users', rows[0].id, { email, role: req.body.role });
-    res.status(201).json({ id: rows[0].id });
-  } catch (e) {
-    if (e.code === '23505') return res.status(409).json({ error: 'Cette adresse e-mail a déjà un compte' });
-    throw e;
-  }
-}));
-admin.patch('/users/:id', auth.require('*'), wrap(async (req, res) => {
-  const { active, password } = req.body || {};
-  if (active === false && Number(req.params.id) === req.user.id) return bad(res, 'Vous ne pouvez pas désactiver votre propre compte');
-  if (password !== undefined && (typeof password !== 'string' || password.length < 10)) return bad(res, 'Le mot de passe doit contenir au moins 10 caractères');
-  const { rows } = await db.query(
-    `UPDATE users SET active = COALESCE($2, active), password_hash = COALESCE($3, password_hash) WHERE id = $1 RETURNING id, active`,
-    [req.params.id, typeof active === 'boolean' ? active : null, password ? auth.hashPassword(password) : null]);
-  if (!rows[0]) return res.status(404).json({ error: 'Introuvable' });
-  if (active === false || password) await db.query('DELETE FROM sessions WHERE user_id = $1', [rows[0].id]);
-  await auth.audit(req, 'modifier', 'users', rows[0].id, { active, motdepasse: !!password });
-  res.json(rows[0]);
-}));
+// ---- journal (administrateur seulement)
 admin.get('/audit', auth.require('*'), wrap(async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 100, 500);
   res.json((await db.query(`SELECT a.id, a.action, a.entity, a.entity_id, a.details, a.ip, a.created_at, u.full_name AS user_name
@@ -263,7 +229,7 @@ admin.get('/audit', auth.require('*'), wrap(async (req, res) => {
 
 admin.get('/dashboard', auth.require(), wrap(async (req, res) => {
   const q = async (sql) => (await db.query(sql)).rows;
-  const out = { user: { full_name: req.user.full_name, role: req.user.role } };
+  const out = { user: { full_name: req.user.full_name, role: req.user.role_label } };
   if (auth.can(req.user, 'adhesions.lire')) {
     out.applications = Object.fromEntries((await q('SELECT status, count(*)::int AS n FROM applications GROUP BY status')).map((r) => [r.status, r.n]));
     out.recentApplications = await q('SELECT id, nom, prenom, status, created_at FROM applications ORDER BY created_at DESC LIMIT 5');

@@ -6,7 +6,7 @@ const { hashPassword } = require('../server/auth');
 
 (async () => {
   const [email, name, role = 'admin', given] = process.argv.slice(2);
-  if (!email || !name) throw new Error('Usage : npm run admin:create -- email "Nom complet" [admin|editeur|secretariat] [mot-de-passe]');
+  if (!email || !name) throw new Error('Usage : npm run admin:create -- email "Nom complet" [admin|gestionnaire] [mot-de-passe]');
   const password = given || crypto.randomBytes(12).toString('base64url');
   if (password.length < 10) throw new Error('Mot de passe : 10 caracteres minimum');
   const db = await connect();

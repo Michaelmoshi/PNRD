@@ -1,4 +1,4 @@
-// Tableau de bord et « Mon compte »
+// Tableau de bord
 import { h, pageHead, fmtDate } from './dom.js';
 import { icon } from './icons.js';
 import { get } from './api.js';
@@ -123,15 +123,4 @@ export async function homeView({ me, can }) {
   const bottom = [inbox, publication, activity].filter(Boolean);
   if (bottom.length) root.append(h('div', { class: 'columns' }, bottom));
   return root;
-}
-
-const ROLES = { admin: 'Administrateur', editeur: 'Éditeur du contenu', secretariat: 'Secrétariat des adhésions' };
-
-export async function accountView({ me, logout }) {
-  return h('div', null, pageHead(me.full_name, `${ROLES[me.role] || me.role} · ${me.email}`),
-    h('div', { class: 'card widget-body' },
-      h('p', null, 'Pour changer votre mot de passe, demandez à l’administrateur.'),
-      h('div', { class: 'head-actions' },
-        h('a', { class: 'btn', href: '/', target: '_blank', rel: 'noopener noreferrer' }, icon('external'), 'Voir le site'),
-        h('button', { type: 'button', class: 'btn btn--danger', onclick: logout }, icon('logout'), 'Se déconnecter'))));
 }

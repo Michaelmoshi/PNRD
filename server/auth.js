@@ -43,10 +43,14 @@ async function loadUser(req, _res, next) {
   const token = req.cookies[COOKIE];
   if (token) {
     const { rows } = await db.query(
-      `SELECT u.id, u.email, u.full_name, r.code AS role, r.permissions
+      `SELECT u.id, u.email, u.full_name, u.can_elevate, r.code AS role, r.label AS role_label, r.permissions, s.elevated_until,
+              COALESCE(u.can_elevate AND s.elevated_until > now(), false) AS elevated
          FROM sessions s JOIN users u ON u.id = s.user_id JOIN roles r ON r.id = u.role_id
         WHERE s.id = $1 AND s.expires_at > now() AND u.active`, [sha(token)]);
     req.user = rows[0] || null;
+    req.sessionId = sha(token);
+    if (req.user?.elevated) req.user.permissions = ['*'];          // mode Admin en cours
+    else if (req.user) req.user.elevated_until = null;
   }
   next();
 }

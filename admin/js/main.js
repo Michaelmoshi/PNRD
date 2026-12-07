@@ -1,11 +1,12 @@
 // Console PNRD : barre latérale, barre du haut (recherche, créer, alertes, compte), navigation (#/...) et droits
-import { h, clear, toast, ask, dirty } from './dom.js';
+import { h, clear, toast, ask, dirty, field } from './dom.js';
 import { icon } from './icons.js';
 import { get, post, ApiError } from './api.js';
-import { homeView, accountView } from './views-home.js';
+import { homeView } from './views-home.js';
+import { profileView } from './views-account.js';
 import { applicationsView, messagesView } from './views-applications.js';
 import { loginView, forgotView, resetView } from './views-login.js';
-import { usersView, auditView } from './views-admin.js';
+import { usersView, rolesView, auditView } from './views-admin.js';
 import { publishView } from './views-publish.js';
 import { resourceView, settingsView, mediaView } from './views-content.js';
 import { textView } from './views-text.js';
@@ -15,7 +16,6 @@ const app = document.getElementById('app');
 let me = null;
 
 const can = (perm) => !!me && (me.permissions.includes('*') || me.permissions.includes(perm));
-const ROLES = { admin: 'Administrateur', editeur: 'Éditeur', secretariat: 'Secrétariat' };
 
 const NAV = [
   { id: 'home', href: '#/', label: 'Tableau de bord', icon: 'grid' },
@@ -37,9 +37,12 @@ const NAV = [
   { id: 'contact', href: '#/settings/contact', label: 'Coordonnées', icon: 'phone', perm: 'contenu.lire' },
   { id: 'chiffres', href: '#/settings/chiffres', label: 'Chiffres clés', icon: 'chart', perm: 'contenu.lire' },
   { id: 'google', href: '#/settings/google', label: 'Présence sur Google', icon: 'search', perm: 'contenu.lire' },
-  { id: 'users', href: '#/users', label: 'Comptes', icon: 'user', perm: '*' },
+  { group: 'Accès' },
+  { id: 'users', href: '#/users', label: 'Utilisateurs', icon: 'users', perm: '*' },
+  { id: 'roles', href: '#/roles', label: 'Rôles & permissions', icon: 'shield', perm: '*' },
+  { group: 'Système' },
   { id: 'audit', href: '#/audit', label: 'Historique', icon: 'clock', perm: '*' },
-  { id: 'technique', href: '#/settings/technique', label: 'Réglages techniques', icon: 'shield', perm: '*' },
+  { id: 'technique', href: '#/settings/technique', label: 'Réglages techniques', icon: 'lock', perm: '*' },
 ];
 
 // Raccourcis de la barre du bas sur téléphone (le reste est dans « Menu »)
@@ -64,8 +67,9 @@ const ROUTES = [
   [/^publish$/, () => 'publish', (_m, ctx) => publishView(ctx)],
   [/^applications(?:\/(\d+))?$/, () => 'applications', (m, ctx) => applicationsView(m[1], ctx)],
   [/^messages$/, () => 'messages', (_m, ctx) => messagesView(ctx)],
-  [/^account$/, () => 'account', (_m, ctx) => accountView(ctx)],
-  [/^users$/, () => 'users', () => usersView()],
+  [/^account$/, () => 'account', (_m, ctx) => profileView(ctx)],
+  [/^users(?:\/(new|\d+))?$/, () => 'users', (m, ctx) => usersView(m[1], ctx)],
+  [/^roles$/, () => 'roles', () => rolesView()],
   [/^audit$/, () => 'audit', () => auditView()],
 ];
 
@@ -139,8 +143,10 @@ function topbar() {
     h('div', { class: 'menu menu--wide', id: 'bell-menu', hidden: true }, h('p', { class: 'menu-empty' }, 'Rien à signaler.')));
   const account = dropdown(
     h('button', { type: 'button', class: 'account', id: 'account-btn' }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(me.full_name)),
-      h('span', { class: 'account-text' }, h('strong', null, me.full_name), h('small', null, ROLES[me.role] || me.role)), icon('down')),
-    h('div', { class: 'menu', hidden: true }, h('a', { href: '#/account' }, icon('user'), 'Mon compte'),
+      h('span', { class: 'account-text' }, h('strong', null, me.full_name), h('small', null, me.elevated ? 'Mode Admin' : me.role_label)), icon('down')),
+    h('div', { class: 'menu', hidden: true }, h('a', { href: '#/account' }, icon('user'), 'Mon profil'),
+      me.can_elevate && !me.elevated && h('button', { type: 'button', onclick: () => { closeMenu(); elevate(); } }, icon('shield'), 'Passer en mode Admin'),
+      me.elevated && h('button', { type: 'button', onclick: () => { closeMenu(); drop(); } }, icon('shield'), 'Quitter le mode Admin'),
       h('a', { href: '/', target: '_blank', rel: 'noopener noreferrer' }, icon('external'), 'Voir le site'),
       h('button', { type: 'button', onclick: logout }, icon('logout'), 'Se déconnecter')));
   return h('header', { class: 'topbar' }, menuBtn, createSearch({ can }), h('div', { class: 'top-actions' }, create, bell, account));
@@ -160,8 +166,50 @@ function layout() {
   document.body.classList.toggle('is-collapsed', localStorage.getItem('menu') === 'replie');
   clear(app).append(
     h('a', { class: 'skip', href: '#main', onclick: (e) => { e.preventDefault(); main.focus(); } }, 'Aller au contenu'),
-    h('div', { class: 'shell' }, sidebar(), h('div', { class: 'scrim', onclick: () => setDrawerMenu(false) }), h('div', { class: 'page' }, topbar(), strip, main)),
+    h('div', { class: 'shell' }, sidebar(), h('div', { class: 'scrim', onclick: () => setDrawerMenu(false) }), h('div', { class: 'page' }, topbar(), elevationBar(), strip, main)),
     tabs);
+}
+
+// ------------------------------------------------------------ mode Admin temporaire
+let elevationTimer = null;
+function elevationBar() {
+  clearInterval(elevationTimer);
+  if (!me.elevated) return null;
+  const end = new Date(me.elevated_until).getTime();
+  const left = h('span');
+  const tick = () => {
+    const min = Math.ceil((end - Date.now()) / 60000);
+    if (min <= 0) { clearInterval(elevationTimer); toast('Le mode Admin est terminé'); show(); return; }
+    left.textContent = `Mode Admin actif, encore ${min} min.`;
+  };
+  tick();
+  elevationTimer = setInterval(tick, 15000);
+  return h('div', { class: 'elevation', role: 'status' }, h('p', null, icon('shield'), left),
+    h('button', { type: 'button', class: 'btn btn--small', onclick: drop }, 'Quitter le mode Admin'));
+}
+
+function elevate() {
+  const input = h('input', { type: 'password', autocomplete: 'current-password' });
+  const wrap = field('Votre mot de passe', input, { help: 'Le mode Admin dure 30 minutes.' });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const dlg = h('dialog', { class: 'dialog dialog--small' }, h('form', { onsubmit: async (e) => {
+    e.preventDefault();
+    try { await post('/auth/elevate', { password: input.value }); } catch (err) { wrap.setError(err.message); input.value = ''; input.focus(); return; }
+    close();
+    toast('Mode Admin activé');
+    await show();
+  } }, h('h2', null, 'Passer en mode Admin'), wrap,
+  h('div', { class: 'dialog-actions' }, h('button', { type: 'button', class: 'btn', onclick: close }, 'Annuler'), h('button', { type: 'submit', class: 'btn btn--primary' }, 'Activer'))));
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+async function drop() {
+  await post('/auth/drop');
+  dirty.on = false;
+  if (/^#\/(users|roles|audit|settings\/technique)/.test(location.hash)) location.hash = '#/';
+  await show();
 }
 
 export async function logout() {
@@ -215,7 +263,7 @@ async function route() {
   }
   const loading = setTimeout(() => clear(main).append(h('div', { class: 'loading', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Chargement…')), 150);
   try {
-    const node = found ? await found[2](found[0], { me, can, logout }) : h('p', null, 'Cette page n’existe pas.');
+    const node = found ? await found[2](found[0], { me, can, logout, reload: show }) : h('p', null, 'Cette page n’existe pas.');
     if (location.hash.replace(/^#\/?/, '').split('?')[0] !== hash) return;          // on a change de page entre-temps
     setBackground(false);
     clear(main).append(node);

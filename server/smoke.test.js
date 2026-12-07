@@ -35,14 +35,18 @@ const A = '/api/v1/admin';
 test.before(async () => {
   server = app.listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
-  for (const [email, role] of [[ADMIN, 'admin'], [EDIT, 'editeur']]) {
+  // role limite au contenu, pour verifier que les droits sont respectes
+  await db.query(`INSERT INTO roles (code, label, permissions) VALUES ('test-contenu', 'Test contenu', ARRAY['contenu.lire','contenu.ecrire','medias.ecrire','publier'])
+                  ON CONFLICT (code) DO NOTHING`);
+  for (const [email, role] of [[ADMIN, 'admin'], [EDIT, 'test-contenu']]) {
     await db.query('INSERT INTO users (email, full_name, password_hash, role_id) VALUES ($1,$2,$3,(SELECT id FROM roles WHERE code=$4))',
       [email, 'Test ' + role, auth.hashPassword(PW), role]);
   }
 });
 
 test.after(async () => {
-  await db.query('DELETE FROM users WHERE email = ANY($1)', [[ADMIN, EDIT]]);
+  await db.query('DELETE FROM users WHERE email = ANY($1) OR email LIKE $2', [[ADMIN, EDIT], 't-rbac-%@test.local']);
+  await db.query("DELETE FROM roles WHERE code IN ('test-contenu', 'role-de-test')");
   await db.query("DELETE FROM applications WHERE email = 'candidat@test.local'");
   await db.query("DELETE FROM contact_messages WHERE email = 'candidat@test.local'");
   await db.query("DELETE FROM programmes WHERE slug = 'test-prog'");
@@ -64,7 +68,7 @@ test('connexion : mauvais mot de passe refuse, bon mot de passe pose un cookie H
   assert.match(ok.setCookie, /HttpOnly/i);
   assert.match(ok.setCookie, /SameSite=Lax/i);
   const me = await c('GET', `${A}/auth/me`);
-  assert.equal(me.body.role, 'editeur');
+  assert.equal(me.body.role, 'test-contenu');
 });
 
 test('editeur : CRUD contenu autorise, mais pas utilisateurs ni audit ni adhesions', async () => {
@@ -311,4 +315,75 @@ test('mot de passe oublie : lien par e-mail, usage unique, expiration, sans reve
     if (saved.smtp !== undefined) process.env.SMTP_URL = saved.smtp;
     if (saved.env !== undefined) process.env.NODE_ENV = saved.env;
   }
+});
+
+test('RBAC : invitation, mode Admin (mot de passe, expiration, retour), protections et permissions', async () => {
+  app.locals.resetRateLimits();
+  const admin = client();
+  await admin('POST', `${A}/auth/login`, { email: ADMIN, password: PW });
+  const meAdmin = (await admin('GET', `${A}/auth/me`)).body;
+
+  // invitation : la personne choisit son mot de passe par le lien
+  const email = `t-rbac-${Date.now()}@test.local`;
+  const made = await admin('POST', `${A}/users`, { full_name: 'Test Rbac', email, role: 'gestionnaire', can_elevate: true });
+  assert.equal(made.status, 201);
+  const token = made.body.link.match(/reinitialiser\/([a-f0-9]{64})/)[1];
+  assert.equal((await client()('POST', `${A}/auth/reset`, { token, password: 'secret-de-test-123' })).status, 200);
+
+  const u = client();
+  await u('POST', `${A}/auth/login`, { email, password: 'secret-de-test-123' });
+  let me = (await u('GET', `${A}/auth/me`)).body;
+  assert.equal(me.role, 'gestionnaire');
+  assert.equal(me.elevated, false);
+  assert.equal((await u('GET', `${A}/users`)).status, 403);
+  assert.equal((await u('GET', `${A}/applications`)).status, 200);
+  assert.equal((await u('PUT', `${A}/settings`, { 'site.api_url': 'https://evil.example' })).status, 403);
+  assert.equal((await u('POST', `${A}/auth/elevate`, { password: 'faux' })).status, 400);
+  assert.equal((await u('POST', `${A}/auth/elevate`, { password: 'secret-de-test-123' })).status, 200);
+  assert.equal((await u('GET', `${A}/users`)).status, 200);
+  await db.query("UPDATE sessions SET elevated_until = now() - interval '1 second' WHERE user_id = $1", [made.body.id]);
+  assert.equal((await u('GET', `${A}/users`)).status, 403);                       // expire
+  await u('POST', `${A}/auth/elevate`, { password: 'secret-de-test-123' });
+  await u('POST', `${A}/auth/drop`, {});
+  assert.equal((await u('GET', `${A}/users`)).status, 403);                       // retour volontaire
+
+  // le compte limite ne peut pas s'elever
+  const e = client();
+  await e('POST', `${A}/auth/login`, { email: EDIT, password: PW });
+  assert.equal((await e('POST', `${A}/auth/elevate`, { password: PW })).status, 403);
+
+  // personne ne modifie ses propres droits
+  assert.equal((await admin('PATCH', `${A}/users/${meAdmin.id}`, { role: 'gestionnaire' })).status, 400);
+  assert.equal((await admin('PATCH', `${A}/users/${meAdmin.id}`, { active: false })).status, 400);
+
+  // retirer le droit d'elevation coupe le mode Admin
+  await u('POST', `${A}/auth/elevate`, { password: 'secret-de-test-123' });
+  assert.equal((await admin('PATCH', `${A}/users/${made.body.id}`, { can_elevate: false })).status, 200);
+  assert.equal((await u('GET', `${A}/users`)).status, 403);
+
+  // roles : creation, dependances, prise d'effet immediate, suppression protegee
+  const role = await admin('POST', `${A}/roles`, { label: 'Role de test', permissions: ['adhesions.ecrire', '*'] });
+  assert.equal(role.status, 201);
+  const saved = (await admin('GET', `${A}/roles`)).body.find((r) => r.id === role.body.id);
+  assert.deepEqual(saved.permissions, ['adhesions.lire', 'adhesions.ecrire']);      // « * » refuse, lecture ajoutee
+  await admin('PATCH', `${A}/users/${made.body.id}`, { role: 'role-de-test' });
+  assert.equal((await u('GET', `${A}/programmes`)).status, 403);
+  assert.equal((await admin('DELETE', `${A}/roles/${role.body.id}`)).status, 400);  // encore utilise
+  await admin('PATCH', `${A}/users/${made.body.id}`, { role: 'gestionnaire' });
+  assert.equal((await admin('DELETE', `${A}/roles/${role.body.id}`)).status, 204);
+  const adminRole = (await admin('GET', `${A}/roles`)).body.find((r) => r.code === 'admin');
+  assert.equal((await admin('PATCH', `${A}/roles/${adminRole.id}`, { permissions: [] })).status, 400);
+
+  // profil : mot de passe actuel exige, autres sessions fermees
+  const other = client();
+  await other('POST', `${A}/auth/login`, { email, password: 'secret-de-test-123' });
+  assert.equal((await u('PATCH', `${A}/profile`, { full_name: 'Nouveau Nom', email: `t-rbac-autre-${Date.now()}@test.local` })).status, 400);
+  assert.equal((await u('PATCH', `${A}/profile`, { full_name: 'Nouveau Nom', email })).status, 200);
+  assert.equal((await u('POST', `${A}/profile/password`, { current: 'faux', password: 'autre-secret-456' })).status, 400);
+  assert.equal((await u('POST', `${A}/profile/password`, { current: 'secret-de-test-123', password: 'autre-secret-456' })).status, 200);
+  assert.equal((await other('GET', `${A}/auth/me`)).status, 401);
+  assert.equal((await u('GET', `${A}/auth/me`)).status, 200);
+
+  const mail = require('./mail');
+  if (fs.existsSync(mail.OUTBOX)) for (const f of fs.readdirSync(mail.OUTBOX).filter((x) => x.includes('t-rbac-'))) fs.rmSync(path.join(mail.OUTBOX, f));
 });

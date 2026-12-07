@@ -448,6 +448,25 @@ dl { margin: 0; }
 .flow li > div { flex: 1; min-width: 0; }
 .flow h2 { margin: .3rem 0 .35rem; }
 
+/* ============================================================ accès : utilisateurs, rôles, mode Admin */
+.elevation { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; padding: .5rem 2rem; background: var(--side); color: #fff; border-bottom: 3px solid var(--gold); font-size: .875rem; }
+.elevation p { display: flex; align-items: center; gap: .5rem; margin: 0; font-weight: 500; }
+.elevation .icon { color: var(--gold); }
+.rows--flush { margin: 0; border: 0; border-radius: 0; }
+.row-body .tags { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .25rem; }
+.row-meta { color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.matrix-wrap { overflow-x: auto; }
+.savebar.savebar--static { position: static; border-top: 0; }
+.matrix { width: 100%; border-collapse: collapse; }
+.matrix th, .matrix td { padding: .6rem .9rem; border-bottom: 1px solid var(--line); text-align: center; vertical-align: middle; }
+.matrix th:first-child { text-align: left; font-weight: 500; }
+.matrix thead th { background: #fafbfd; font-size: .875rem; }
+.matrix thead th strong, .matrix thead th small { display: block; }
+.matrix thead th small { color: var(--muted); font-size: .72rem; font-weight: 400; }
+.matrix-group th { background: var(--bg); color: var(--muted); font-size: .6875rem; letter-spacing: .08em; text-transform: uppercase; }
+.matrix input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--navy); cursor: pointer; }
+.matrix input:disabled { cursor: default; }
+
 /* ============================================================ connexion */
 .login { display: grid; place-items: center; min-height: 100vh; padding: 1.25rem; background: radial-gradient(900px 620px at 0% 0%, #d9e8f5, transparent 70%), radial-gradient(900px 620px at 100% 100%, #f7f1dc, transparent 70%), #eef5f8; }
 .login-box { display: grid; grid-template-columns: 1.05fr 1fr; width: min(1024px, 100%); min-height: 620px; overflow: hidden; background: var(--card); border-radius: 16px; box-shadow: 0 30px 70px rgba(10, 35, 65, .16); }
@@ -626,6 +645,12 @@ dl { margin: 0; }
   .row-action { justify-content: center; min-width: 44px; min-height: 44px; padding: .3rem; }
   .row-action span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .more > summary { min-height: 44px; }
+
+  .elevation { padding: .45rem .85rem; font-size: .8125rem; }
+  .row-meta { display: none; }
+  .matrix th, .matrix td { padding: .5rem .25rem; font-size: .8125rem; }
+  .matrix thead th strong { font-size: .68rem; }
+  .matrix input[type='checkbox'] { width: 26px; height: 26px; }
 
   .calendar-head { padding: .75rem; }
   .day { min-height: 70px; padding: .15rem; }

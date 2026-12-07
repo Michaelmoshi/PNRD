@@ -11,6 +11,14 @@ const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 // adresse publique de la console, fixee par la configuration (jamais deduite de la requete)
 const baseUrl = () => (process.env.ADMIN_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, '');
 
+// Cree un lien de choix de mot de passe (un seul valable a la fois). Sert aussi a l'invitation d'un nouveau compte.
+async function createResetLink(userId, minutes) {
+  const token = crypto.randomBytes(32).toString('hex');
+  await db.query('UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [userId]);
+  await db.query(`INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES ($1, $2, now() + ($3 || ' minutes')::interval)`, [sha(token), userId, minutes]);
+  return `${baseUrl()}/admin/#/reinitialiser/${token}`;
+}
+
 module.exports = (limit) => {
   const r = express.Router();
 
@@ -23,16 +31,14 @@ module.exports = (limit) => {
     if (user) {
       const recent = await db.query("SELECT count(*)::int AS n FROM password_resets WHERE user_id = $1 AND created_at > now() - interval '1 hour'", [user.id]);
       if (recent.rows[0].n < 3) {
-        const token = crypto.randomBytes(32).toString('hex');
-        await db.query('UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [user.id]);   // un seul lien valable
-        await db.query(`INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES ($1, $2, now() + ($3 || ' minutes')::interval)`, [sha(token), user.id, MINUTES]);
+        const link = await createResetLink(user.id, MINUTES);
         req.user = { id: user.id };
         await auth.audit(req, 'mdp_demande', 'auth', user.id);
         // envoi sans attendre : la duree de la reponse ne depend pas de l'existence du compte
         mail.send({
           to: user.email,
           subject: 'Console PNRD : choisir un nouveau mot de passe',
-          text: `Bonjour ${user.full_name},\n\nUn nouveau mot de passe a été demandé pour votre compte de la console PNRD.\n\nOuvrez ce lien pour le choisir (valable ${MINUTES} minutes, utilisable une seule fois) :\n${baseUrl()}/admin/#/reinitialiser/${token}\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez ce message : votre mot de passe reste inchangé.`,
+          text: `Bonjour ${user.full_name},\n\nUn nouveau mot de passe a été demandé pour votre compte de la console PNRD.\n\nOuvrez ce lien pour le choisir (valable ${MINUTES} minutes, utilisable une seule fois) :\n${link}\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez ce message : votre mot de passe reste inchangé.`,
         }).catch((e) => console.error('E-mail :', e.message));
       }
     }
@@ -65,3 +71,5 @@ module.exports = (limit) => {
 
   return r;
 };
+
+module.exports.createResetLink = createResetLink;
