@@ -272,3 +272,43 @@ test('programme sans identifiant saisi, et code actif refuse a un editeur', asyn
   }
   assert.equal((await c('GET', `${A}/content/accueil/vision`)).body.body, block);
 });
+
+test('mot de passe oublie : lien par e-mail, usage unique, expiration, sans reveler les comptes', async () => {
+  app.locals.resetRateLimits();
+  const mail = require('./mail');
+  const saved = { smtp: process.env.SMTP_URL, env: process.env.NODE_ENV };
+  delete process.env.SMTP_URL;
+  delete process.env.NODE_ENV;
+  const mails = (to) => (fs.existsSync(mail.OUTBOX) ? fs.readdirSync(mail.OUTBOX).filter((f) => f.endsWith(`-${to}.txt`)).sort() : []);
+  const tokenFrom = (to) => fs.readFileSync(path.join(mail.OUTBOX, mails(to).pop()), 'utf8').match(/reinitialiser\/([a-f0-9]{64})/)[1];
+  try {
+    const c = client();
+    const unknown = await c('POST', `${A}/auth/forgot`, { email: 'inconnu@test.local' });
+    const known = await c('POST', `${A}/auth/forgot`, { email: EDIT });
+    assert.equal(unknown.status, 200);
+    assert.deepEqual(unknown.body, known.body);
+    assert.equal(mails('inconnu@test.local').length, 0);
+    assert.equal(mails(EDIT).length, 1);
+    const token = tokenFrom(EDIT);
+
+    const session = client();
+    assert.equal((await session('POST', `${A}/auth/login`, { email: EDIT, password: PW })).status, 200);
+    assert.equal((await c('POST', `${A}/auth/reset`, { token, password: 'court' })).status, 400);
+    assert.equal((await c('POST', `${A}/auth/reset`, { token: 'f'.repeat(64), password: 'nouveau-mot-de-passe' })).status, 400);
+    assert.equal((await c('POST', `${A}/auth/reset`, { token, password: 'nouveau-mot-de-passe' })).status, 200);
+    assert.equal((await c('POST', `${A}/auth/reset`, { token, password: 'encore-un-autre-mdp' })).status, 400);   // usage unique
+    assert.equal((await session('GET', `${A}/auth/me`)).status, 401);                                            // deconnecte partout
+    assert.equal((await client()('POST', `${A}/auth/login`, { email: EDIT, password: 'nouveau-mot-de-passe' })).status, 200);
+
+    app.locals.resetRateLimits();
+    await c('POST', `${A}/auth/forgot`, { email: EDIT });
+    const late = tokenFrom(EDIT);
+    await db.query("UPDATE password_resets SET expires_at = now() - interval '1 minute' WHERE used_at IS NULL");
+    assert.equal((await c('POST', `${A}/auth/reset`, { token: late, password: 'nouveau-mot-de-passe' })).status, 400);
+  } finally {
+    for (const f of [...mails(EDIT), ...mails('inconnu@test.local')]) fs.rmSync(path.join(mail.OUTBOX, f), { force: true });
+    await db.query('UPDATE users SET password_hash = $2 WHERE email = $1', [EDIT, auth.hashPassword(PW)]);
+    if (saved.smtp !== undefined) process.env.SMTP_URL = saved.smtp;
+    if (saved.env !== undefined) process.env.NODE_ENV = saved.env;
+  }
+});

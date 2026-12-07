@@ -3,7 +3,8 @@ import { h, clear, toast, ask, dirty } from './dom.js';
 import { icon } from './icons.js';
 import { get, post, ApiError } from './api.js';
 import { homeView, accountView } from './views-home.js';
-import { loginView, applicationsView, messagesView } from './views-applications.js';
+import { applicationsView, messagesView } from './views-applications.js';
+import { loginView, forgotView, resetView } from './views-login.js';
 import { usersView, auditView } from './views-admin.js';
 import { publishView } from './views-publish.js';
 import { resourceView, settingsView, mediaView } from './views-content.js';
@@ -237,11 +238,16 @@ function setBackground(blocked) {
   for (const el of document.querySelectorAll('.side, .topbar, .strip, .tabbar')) el.toggleAttribute('inert', blocked);
 }
 
+const resetToken = () => location.hash.match(/^#\/reinitialiser\/([a-f0-9]{64})$/)?.[1];
+
 async function show() {
-  try { me = await get('/auth/me'); } catch { me = null; }
+  const token = resetToken();                                     // lien reçu par e-mail
+  try { me = token ? null : await get('/auth/me'); } catch { me = null; }
   if (!me) {
     document.body.className = '';
-    clear(app).append(loginView(async () => { await show(); }));
+    const view = token ? resetView(token) : location.hash === '#/mot-de-passe-oublie' ? forgotView() : loginView(async () => { await show(); });
+    clear(app).append(view);
+    view.querySelector('input')?.focus();
     return;
   }
   layout();
@@ -270,7 +276,7 @@ window.addEventListener('unhandledrejection', (e) => {            // erreur d'un
   if (e.reason instanceof ApiError && e.reason.status === 401) return;
   toast(e.reason?.message || 'Une erreur est survenue', 'error');
 });
-window.addEventListener('hashchange', () => { if (me) route(); });
+window.addEventListener('hashchange', () => { if (me && !resetToken()) route(); else show(); });
 window.addEventListener('content-changed', refreshStatus);
 window.addEventListener('session-expired', () => { if (me) { me = null; dirty.on = false; toast('Vous avez été déconnecté. Reconnectez-vous.', 'error'); show(); } });
 show();

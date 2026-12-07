@@ -1,52 +1,10 @@
-// Connexion, demandes d'adhésion et messages
+// Demandes d'adhésion et messages
 import { h, clear, toast, field, back, pageHead, empty, fmtDate, dirty } from './dom.js';
 import { icon } from './icons.js';
 import { get, post, patch } from './api.js';
 
 export const STATUS = { recue: 'Nouvelle', en_etude: 'En étude', acceptee: 'Acceptée', declinee: 'Refusée' };
 export const statusBadge = (s) => h('span', { class: `badge badge--${s}` }, STATUS[s] || s);
-
-// ------------------------------------------------------------ connexion
-export function loginView(onSuccess) {
-  const error = h('p', { class: 'form-error', role: 'alert' });
-  const email = h('input', { type: 'email', required: true, id: 'l-email', autocomplete: 'username', inputmode: 'email', autocapitalize: 'none' });
-  const password = h('input', { type: 'password', required: true, id: 'l-pass', autocomplete: 'current-password' });
-  const reveal = h('button', { type: 'button', class: 'reveal', 'aria-pressed': 'false', 'aria-label': 'Afficher le mot de passe', onclick: () => {
-    const show = password.type === 'password';
-    password.type = show ? 'text' : 'password';
-    reveal.setAttribute('aria-pressed', String(show));
-    reveal.replaceChildren(icon(show ? 'eyeOff' : 'eye'));
-  } }, icon('eye'));
-  const submit = h('button', { type: 'submit', class: 'btn btn--primary btn--large btn--block' }, 'Se connecter');
-  const form = h('form', { class: 'login-form', novalidate: true, onsubmit: async (e) => {
-    e.preventDefault();
-    error.textContent = '';
-    if (!email.value.trim() || !password.value) { error.textContent = 'Saisissez votre adresse e-mail et votre mot de passe.'; return; }
-    submit.disabled = true;
-    submit.textContent = 'Connexion…';
-    try {
-      await post('/auth/login', { email: email.value.trim(), password: password.value });
-      await onSuccess();
-    } catch (err) {
-      error.textContent = err.message;
-      password.value = '';
-      password.focus();
-      submit.disabled = false;
-      submit.textContent = 'Se connecter';
-    }
-  } },
-    h('h2', null, 'Connexion'),
-    h('div', { class: 'field' }, h('label', { for: 'l-email' }, 'Adresse e-mail'), email),
-    h('div', { class: 'field' }, h('label', { for: 'l-pass' }, 'Mot de passe'), h('div', { class: 'with-button' }, password, reveal)),
-    error, submit,
-    h('p', { class: 'help' }, 'Mot de passe oublié ? Demandez à l’administrateur de vous en donner un nouveau.'));
-  return h('main', { class: 'login' }, h('div', { class: 'login-box' },
-    h('div', { class: 'login-side' },
-      h('img', { src: '/assets/logo/logo-pnrd.jpeg', alt: 'Logo du PNRD', width: '88', height: '88' }),
-      h('h1', null, 'Le site du PNRD, à jour en quelques gestes.'),
-      h('p', null, 'Événements, photos, équipe et demandes d’adhésion au même endroit.')),
-    form));
-}
 
 // ------------------------------------------------------------ onglets Demandes / Messages
 const sections = (can, current) => can('messages.lire') && h('nav', { class: 'segmented', 'aria-label': 'Boîte de réception' },

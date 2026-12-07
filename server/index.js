@@ -7,6 +7,7 @@ const auth = require('./auth');
 const crud = require('./crud');
 const media = require('./media');
 const publish = require('./publish');
+const password = require('./password');
 const path = require('path');
 
 const app = express();
@@ -91,6 +92,7 @@ admin.use((req, res, next) => {                      // anti-CSRF : origine conn
   next();
 });
 admin.use(wrap(auth.loadUser));
+admin.use(password(limit));                           // mot de passe oublie (sans connexion)
 
 admin.post('/auth/login', limit(10), wrap(async (req, res) => {
   const email = str(req.body?.email, 200);
