@@ -2,7 +2,7 @@
 import { h, clear, toast, field, toggle, back, pageHead, empty, ask, uid, dirty, fmtDate, fmtDay, mediaUrl } from './dom.js';
 import { calendarView, prefill } from './views-calendar.js';
 import { icon } from './icons.js';
-import { get, post, patch, put, del, upload } from './api.js';
+import { get, post, patch, put, del, upload, uploadVideo } from './api.js';
 import { PAGES } from './labels.js';
 
 const PUBLISHED = { key: 'published', label: 'Afficher sur le site', type: 'bool', default: true };
@@ -27,7 +27,7 @@ export const RESOURCES = {
     warn: (r) => !r.video_mp4 && !r.video_webm && 'Sans vidéo : pas affiché sur l’accueil',
     fields: [{ key: 'title', label: 'Nom de l’événement', required: true }, { key: 'event_date', label: 'Date', type: 'date', required: true },
       { key: 'description', label: 'En une phrase', type: 'textarea' },
-      { key: 'video_mp4', label: 'Adresse de la vidéo', help: 'Le lien du fichier vidéo (.mp4). Sans vidéo, l’événement n’apparaît pas sur l’accueil.' },
+      { key: 'video_mp4', label: 'Vidéo', type: 'video', help: 'Fichier MP4 de 100 Mo au maximum. Sans vidéo, l’événement n’apparaît pas sur l’accueil.' },
       { key: 'poster_id', label: 'Image d’attente de la vidéo', type: 'media' },
       { key: 'report', label: 'Compte rendu', type: 'lines', help: 'Allez à la ligne pour commencer un nouveau paragraphe.' }, PUBLISHED],
     more: [{ key: 'video_webm', label: 'Seconde adresse de la vidéo (.webm)' }] },
@@ -103,7 +103,7 @@ export function chooseMedia(selected) {
     dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(undefined); });
     document.body.append(dlg);
     dlg.showModal();
-    get('/media').then((items) => grid.append(...(items.length ? items.map((m) => h('button', { type: 'button', class: `pick${m.id === selected ? ' is-selected' : ''}`, onclick: () => close(m) },
+    get('/media').then((all) => all.filter((m) => m.kind === 'image')).then((items) => grid.append(...(items.length ? items.map((m) => h('button', { type: 'button', class: `pick${m.id === selected ? ' is-selected' : ''}`, onclick: () => close(m) },
       h('img', { src: mediaUrl(m.path), alt: m.alt || 'Photo sans description', loading: 'lazy' }))) : [h('p', { class: 'help' }, 'Aucune photo pour le moment.')])));
   });
 }
@@ -134,6 +134,50 @@ function mediaField(f, value, item) {
   wrap.setError = (msg) => { error.textContent = msg || ''; wrap.classList.toggle('has-error', !!msg); };
   wrap.getValue = () => id;
   wrap.control = choose;
+  draw();
+  return wrap;
+}
+
+// ------------------------------------------------------------ vidéo d'un événement
+function videoField(f, value) {
+  let src = value || '';
+  const preview = h('div', { class: 'video-preview' });
+  const progress = h('progress', { max: '100', value: '0', hidden: true, 'aria-label': 'Avancement de l’envoi' });
+  const label = h('span');
+  const error = h('p', { class: 'field-error', role: 'alert' });
+  const id = uid();
+  const input = h('input', { type: 'file', accept: 'video/mp4', class: 'sr-only', id, onchange: async () => {
+    const file = input.files[0];
+    if (!file) return;
+    error.textContent = '';
+    if (file.size > 100 * 1024 * 1024) { error.textContent = 'Vidéo trop lourde : 100 Mo au maximum.'; input.value = ''; return; }
+    wrap.classList.add('is-busy');
+    progress.hidden = false;
+    wrap.busy = true;
+    try {
+      const m = await uploadVideo(file, '', (p) => { progress.value = p; label.textContent = `Envoi ${p} %`; });
+      src = m.path;
+      dirty.on = true;
+      toast('Vidéo ajoutée. N’oubliez pas d’enregistrer.');
+    } catch (e) { error.textContent = e.message; } finally {
+      wrap.busy = false;
+      wrap.classList.remove('is-busy');
+      progress.hidden = true;
+      input.value = '';
+      draw();
+    }
+  } });
+  const remove = h('button', { type: 'button', class: 'btn btn--small', onclick: () => { src = ''; dirty.on = true; draw(); } }, 'Retirer');
+  const draw = () => {
+    clear(preview).append(src ? h('video', { src: mediaUrl(src), controls: true, preload: 'metadata' }) : icon('video', 'icon--xl'));
+    label.textContent = src ? 'Changer la vidéo' : 'Choisir une vidéo';
+    remove.hidden = !src;
+  };
+  const wrap = h('div', { class: 'field' }, h('span', { class: 'label' }, f.label), preview, progress,
+    h('div', { class: 'actions' }, input, h('label', { for: id, class: 'btn' }, icon('video'), label), remove),
+    f.help && h('p', { class: 'help' }, f.help), error);
+  wrap.setError = (msg) => { error.textContent = msg || ''; };
+  wrap.getValue = () => src;
   draw();
   return wrap;
 }
@@ -271,6 +315,7 @@ async function resourcePanel(name, res, id) {
   const build = (f) => {
     const val = item[f.key] ?? f.default ?? (f.type === 'bool' ? false : '');
     if (f.type === 'media') { const w = mediaField(f, val || null, item); controls[f.key] = { wrap: w, get: w.getValue, focus: () => w.control.focus() }; return w; }
+    if (f.type === 'video') { const w = videoField(f, val); controls[f.key] = { wrap: w, get: w.getValue }; return w; }
     if (f.type === 'bool') {
       const t = toggle(f.label, !!val, () => { dirty.on = true; });
       controls[f.key] = { get: () => t.input.checked };
@@ -327,7 +372,8 @@ async function resourcePanel(name, res, id) {
       if (problem) firstBad = firstBad || c;
       data[f.key] = v;
     }
-    if (firstBad) return firstBad.focus();
+    if (firstBad) return firstBad.focus?.();
+    if (Object.values(controls).some((x) => x.wrap?.busy)) return toast('Attendez la fin de l’envoi de la vidéo.', 'error');
     submit.disabled = true;
     try {
       if (isNew) {
@@ -431,10 +477,23 @@ export async function mediaView() {
   const holder = h('div');
   const stats = h('p', { class: 'stats' });
   let items = [], filter = '', query = '';
+  let videos = [];
+  const drawVideos = () => clear(holder).append(videos.length ? h('ul', { class: 'gallery' }, videos.map((m) => h('li', null,
+    h('video', { class: 'gallery-video', src: mediaUrl(m.path), controls: true, preload: 'metadata' }),
+    h('div', { class: 'gallery-info' }, h('strong', null, m.path.split('/').pop())),
+    h('div', { class: 'gallery-tools' }, h('button', { type: 'button', class: 'btn btn--small btn--danger', onclick: async () => {
+      if (!(await ask({ title: 'Supprimer cette vidéo ?', text: 'Les événements qui l’utilisent n’auront plus de vidéo.', yes: 'Supprimer', no: 'Garder', danger: true }))) return;
+      for (const e of (await get('/events')).filter((x) => x.video_mp4 === m.path)) await patch(`/events/${e.id}`, { video_mp4: '' });
+      await del(`/media/${m.id}`);
+      toast('Vidéo supprimée');
+      await load();
+    } }, icon('trash'), 'Supprimer')))))
+    : empty('video', 'Aucune vidéo', 'Ajoutez une vidéo depuis la fiche d’un événement passé.'));
   const draw = () => {
     const missing = items.filter((m) => !m.alt).length;
     clear(stats).append(h('span', null, h('strong', null, items.length), ' photos'), missing ? h('span', { class: 'stats-warn' }, `${missing} sans description`) : '');
-    for (const b of tabs.querySelectorAll('[data-count]')) b.textContent = b.dataset.count === 'none' ? missing : items.length;
+    for (const b of tabs.querySelectorAll('[data-count]')) b.textContent = b.dataset.count === 'none' ? missing : b.dataset.count === 'video' ? videos.length : items.length;
+    if (filter === 'video') return drawVideos();
     const shown = items.filter((m) => (!filter || !m.alt) && (!query || `${m.alt} ${m.path}`.toLowerCase().includes(query)));
     clear(holder).append(shown.length ? h('ul', { class: 'gallery' }, shown.map((m) => {
       const label = m.alt || 'Photo sans description';
@@ -455,8 +514,8 @@ export async function mediaView() {
         } }, icon('trash'))));
     })) : empty('photo', items.length ? 'Aucun résultat' : 'Aucune photo', items.length ? 'Essayez un autre filtre.' : 'Ajoutez vos premières photos.'));
   };
-  const load = async () => { items = await get('/media'); draw(); };
-  const tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': 'Filtrer les photos' }, [['', 'Toutes', 'all'], ['none', 'Sans description', 'none']].map(([v, label, key]) =>
+  const load = async () => { const all = await get('/media'); items = all.filter((m) => m.kind === 'image'); videos = all.filter((m) => m.kind === 'video'); draw(); };
+  const tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': 'Filtrer les photos' }, [['', 'Toutes', 'all'], ['none', 'Sans description', 'none'], ['video', 'Vidéos', 'video']].map(([v, label, key]) =>
     h('button', { type: 'button', 'aria-pressed': String(v === ''), onclick: (e) => {
       filter = v;
       for (const b of tabs.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));

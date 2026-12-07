@@ -36,6 +36,24 @@ export const patch = (u, b) => api('PATCH', u, b);
 export const put = (u, b) => api('PUT', u, b);
 export const del = (u) => api('DELETE', u);
 
+// envoi d'une video avec avancement (fetch ne sait pas le mesurer)
+export function uploadVideo(file, alt, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${BASE}/media/video?${new URLSearchParams({ name: file.name, alt })}`);
+    xhr.setRequestHeader('Content-Type', 'video/mp4');
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100)); };
+    xhr.onload = () => {
+      let data = null;
+      try { data = JSON.parse(xhr.responseText); } catch { /* message generique */ }
+      if (xhr.status === 201) { window.dispatchEvent(new Event('content-changed')); resolve(data); }
+      else reject(new ApiError(xhr.status, data?.error || 'La vidéo n’a pas pu être envoyée.'));
+    };
+    xhr.onerror = () => reject(new ApiError(0, 'Envoi interrompu. Vérifiez la connexion et réessayez.'));
+    xhr.send(file);
+  });
+}
+
 export function upload(file, alt = '') {
   const q = new URLSearchParams({ name: file.name, alt });
   return api('POST', `/media?${q}`, file, { raw: true, headers: { 'Content-Type': file.type || 'application/octet-stream' } });

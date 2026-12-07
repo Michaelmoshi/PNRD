@@ -53,7 +53,7 @@ export async function backupsView() {
     } }, icon('plus'), 'Sauvegarder maintenant');
     const last = d.items[0];
     clear(root).append(
-      pageHead('Sauvegardes', 'Une copie de la base de données et des photos que vous avez ajoutées.', button, ['#/', 'Tableau de bord']),
+      pageHead('Sauvegardes', 'Une copie de la base de données et des photos ajoutées. Les vidéos sont copiées à part, dans le sous-dossier « videos ».', button, ['#/', 'Tableau de bord']),
       d.error ? h('div', { class: 'notice notice--error' }, `La dernière sauvegarde a échoué : ${d.error}`)
         : h('div', { class: `hero-status${last ? ' is-ok' : ''}` }, h('span', { class: 'hero-icon' }, icon(last ? 'check' : 'clock')),
           h('div', null, h('h2', null, last ? `Dernière sauvegarde : ${fmtDate(last.created_at)}` : 'Aucune sauvegarde pour le moment'),

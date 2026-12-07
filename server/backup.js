@@ -8,6 +8,7 @@ const { promisify } = require('util');
 const run = promisify(execFile);
 const ROOT = path.join(__dirname, '..');
 const UPLOADS = path.join(ROOT, 'assets', 'uploads');
+const VIDEOS = path.join(UPLOADS, 'videos');
 const KEEP = { auto: 14, manuel: 10 };
 const MAX_DAYS = 90;                                   // donnees personnelles : aucune copie plus ancienne
 const NAME = /^pnrd-(\d{4}-\d{2}-\d{2})_(\d{6})-(auto|manuel)\.tar\.gz$/;
@@ -69,7 +70,9 @@ async function build(kind) {
     // les sessions et liens de mot de passe en cours ne sont pas sauvegardes
     await run(pgTool('pg_dump'), ['-Fc', '--exclude-table-data=sessions', '--exclude-table-data=password_resets', '-f', dump], { env: pgEnv() });
     await run(pgTool('pg_restore'), ['-l', dump]);                      // la sauvegarde doit etre lisible
-    if (fs.existsSync(UPLOADS)) fs.cpSync(UPLOADS, path.join(tmp, 'uploads'), { recursive: true });
+    // les photos vont dans chaque archive ; les videos, lourdes, sont copiees une seule fois a cote
+    if (fs.existsSync(UPLOADS)) fs.cpSync(UPLOADS, path.join(tmp, 'uploads'), { recursive: true, filter: (src) => !src.startsWith(VIDEOS) });
+    copyVideos();
     fs.mkdirSync(dir(), { recursive: true });
     const partial = path.join(dir(), `${name}.partiel`);
     await run(tar, ['-czf', partial, '-C', tmp, '.']);
@@ -77,6 +80,16 @@ async function build(kind) {
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   purge();
   return list().find((b) => b.name === name);
+}
+
+// copie les videos absentes du dossier de sauvegarde (jamais de suppression automatique)
+function copyVideos() {
+  if (!fs.existsSync(VIDEOS)) return;
+  const target = path.join(dir(), 'videos');
+  fs.mkdirSync(target, { recursive: true });
+  for (const f of fs.readdirSync(VIDEOS).filter((n) => n.endsWith('.mp4'))) {
+    if (!fs.existsSync(path.join(target, f))) fs.copyFileSync(path.join(VIDEOS, f), path.join(target, f));
+  }
 }
 
 // une seule sauvegarde a la fois

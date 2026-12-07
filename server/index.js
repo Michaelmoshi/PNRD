@@ -6,6 +6,7 @@ const db = require('./db');
 const auth = require('./auth');
 const crud = require('./crud');
 const media = require('./media');
+const video = require('./video');
 const publish = require('./publish');
 const password = require('./password');
 const access = require('./access');
@@ -101,7 +102,7 @@ admin.use((req, res, next) => {                      // anti-CSRF : origine conn
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     const o = req.headers.origin;
     if (o && !ADMIN_ORIGINS.includes(o)) return res.status(403).json({ error: 'Origine refusee' });
-    const isUpload = req.path === '/media' && req.method === 'POST';
+    const isUpload = (req.path === '/media' || req.path === '/media/video') && req.method === 'POST';
     if (!isUpload && !req.is('application/json') && Number(req.headers['content-length'])) return res.status(415).json({ error: 'JSON requis' });
   }
   next();
@@ -139,6 +140,7 @@ admin.post('/auth/logout', wrap(async (req, res) => {
 }));
 
 admin.use(crud());
+admin.post('/media/video', video);
 admin.use('/media', media);
 admin.use(publish.admin);
 

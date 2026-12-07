@@ -480,6 +480,14 @@ a.row-action { text-decoration: none; }
 .choice small { color: var(--muted); font-size: .8125rem; }
 .choice .icon { color: var(--navy); }
 
+/* vidéos */
+.video-preview { display: grid; place-items: center; width: 100%; max-width: 420px; aspect-ratio: 16 / 9; margin-bottom: .6rem; overflow: hidden; border: 1px dashed var(--field); border-radius: var(--radius); background: var(--bg); }
+.video-preview video, .gallery-video { width: 100%; height: 100%; background: #000; }
+.gallery-video { display: block; aspect-ratio: 16 / 9; height: auto; }
+.field progress { width: 100%; max-width: 420px; height: 10px; margin-bottom: .6rem; accent-color: var(--navy); }
+.field.is-busy label.btn { opacity: .6; pointer-events: none; }
+.field input.sr-only:focus-visible + label { outline: 2px solid var(--navy); outline-offset: 2px; }
+
 /* ============================================================ connexion */
 .login { display: grid; place-items: center; min-height: 100vh; padding: 1.25rem; background: radial-gradient(900px 620px at 0% 0%, #d9e8f5, transparent 70%), radial-gradient(900px 620px at 100% 100%, #f7f1dc, transparent 70%), #eef5f8; }
 .login-box { display: grid; grid-template-columns: 1.05fr 1fr; width: min(1024px, 100%); min-height: 620px; overflow: hidden; background: var(--card); border-radius: 16px; box-shadow: 0 30px 70px rgba(10, 35, 65, .16); }

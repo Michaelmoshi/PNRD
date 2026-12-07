@@ -98,7 +98,7 @@ ${sources}
         </div>
       </div>
       <div class="archive-list">
-        <span class="archive-list-label">À revoir · ${String(events.length).padStart(2, '0')} vidéos</span>
+        <span class="archive-list-label">À revoir · ${String(events.length).padStart(2, '0')} vidéo${events.length > 1 ? 's' : ''}</span>
         <ul>
 ${items}
         </ul>

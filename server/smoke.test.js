@@ -627,3 +627,29 @@ test('securite : saisies piegees refusees ou neutralisees, limites non contourna
   assert.equal(sent.body.id, undefined);
   assert.equal((await fetch(`${base}/api/v1/health`)).headers.get('x-frame-options'), 'DENY');
 });
+
+test('videos : envoi MP4, refus des autres fichiers, lecture par morceaux, sauvegarde a part', async () => {
+  app.locals.resetRateLimits();
+  process.env.BACKUP_DIR = fs.mkdtempSync(path.join(require('os').tmpdir(), 'pnrd-test-video-'));
+  const cookie = (await fetch(`${base}${A}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: ADMIN, password: PW }) })).headers.get('set-cookie').split(';')[0];
+  const send = (buffer, name = 'essai') => fetch(`${base}${A}/media/video?name=${name}`, { method: 'POST', headers: { 'Content-Type': 'video/mp4', Cookie: cookie }, body: buffer });
+  const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(4000, 7)]);
+  assert.equal((await fetch(`${base}${A}/media/video`, { method: 'POST', headers: { 'Content-Type': 'video/mp4' }, body: mp4 })).status, 401);
+  assert.equal((await send(Buffer.from('<html>ceci n est pas une video</html>'))).status, 415);
+  assert.equal((await send(Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from('ftypqt  '), Buffer.alloc(100)]))).status, 415);
+  const ok = await send(mp4, 'Ma%20F%C3%AAte.mp4');
+  assert.equal(ok.status, 201);
+  const m = await ok.json();
+  assert.match(m.path, /^assets\/uploads\/videos\/ma-fete-[0-9a-f]{6}\.mp4$/);
+  const part = await fetch(`${base}/${m.path}`, { headers: { Range: 'bytes=0-11' } });
+  assert.equal(part.status, 206);
+
+  const backup = require('./backup');
+  const made = await backup.create('manuel');
+  assert.ok(fs.existsSync(path.join(process.env.BACKUP_DIR, 'videos', path.basename(m.path))));
+  const listing = require('child_process').execFileSync(backup.tar, ['-tzf', path.join(process.env.BACKUP_DIR, made.name)]).toString();
+  assert.doesNotMatch(listing, /\.mp4/);
+
+  fs.rmSync(path.join(__dirname, '..', m.path), { force: true });
+  fs.rmSync(process.env.BACKUP_DIR, { recursive: true, force: true });
+});

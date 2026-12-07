@@ -21,7 +21,8 @@
 ## 3. Données
 - Créer la base, puis y **restaurer une sauvegarde du poste actuel** : `npm run restore -- <fichier> --oui`, puis `npm run db:migrate`.
 - **Ne pas** lancer `db:import` (il repartirait de l'ancien site).
-- Copier aussi les photos (`assets/uploads`, comprises dans la sauvegarde).
+- Copier aussi les photos (`assets/uploads`, comprises dans la sauvegarde) et les vidéos (sous-dossier `videos` des sauvegardes).
+- Prévoir de la place : jusqu'à 100 Mo par vidéo, plus leur copie de sauvegarde. Le frontal doit accepter des envois de 100 Mo.
 
 ## 4. Accès
 - Créer un nouvel administrateur avec un mot de passe long, puis désactiver `admin@pnrd.local`.

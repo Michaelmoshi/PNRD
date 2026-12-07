@@ -31,6 +31,8 @@ const run = promisify(execFile);
     await run(backup.pgTool('pg_restore'), ['--clean', '--if-exists', '--no-owner', '--single-transaction', '--exit-on-error', '-d', target, path.join(tmp, 'base.dump')], { env: backup.pgEnv() });
     const photos = path.join(tmp, 'uploads');
     if (fs.existsSync(photos) && !args.includes('--sans-photos')) fs.cpSync(photos, path.join(__dirname, '..', 'assets', 'uploads'), { recursive: true });
+    const videos = path.join(path.dirname(file), 'videos');                 // copiees a cote des archives
+    if (fs.existsSync(videos) && !args.includes('--sans-photos')) fs.cpSync(videos, path.join(__dirname, '..', 'assets', 'uploads', 'videos'), { recursive: true, force: false });
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   console.log(`Base « ${target} » restauree. Redemarrez le serveur (npm run server).`);
 })().catch((e) => { console.error(e.message); process.exit(1); });
