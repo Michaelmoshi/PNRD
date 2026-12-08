@@ -104,6 +104,8 @@ admin.use((req, res, next) => {                      // anti-CSRF : origine conn
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     const o = req.headers.origin;
     if (o && !ADMIN_ORIGINS.includes(o)) return res.status(403).json({ error: 'Origine refusee' });
+    // demonstration (tools/demo.js) : les photos sont partagees avec la vraie console, on n'ecrit rien d'autre que le courrier d'exemple
+    if (process.env.DEMO && !/^\/(auth|applications|messages)(\/|$)/i.test(req.path)) return res.status(403).json({ error: 'Démonstration : rien n’est enregistré ici.' });
     const isUpload = (req.path === '/media' || req.path === '/media/video') && req.method === 'POST';
     if (!isUpload && !req.is('application/json') && Number(req.headers['content-length'])) return res.status(415).json({ error: 'JSON requis' });
   }
@@ -269,7 +271,7 @@ admin.use(system(limit));
 
 admin.get('/dashboard', auth.require(), wrap(async (req, res) => {
   const q = async (sql) => (await db.query(sql)).rows;
-  const out = { user: { full_name: req.user.full_name, role: req.user.role_label } };
+  const out = { user: { full_name: req.user.full_name, role: req.user.role_label }, demo: !!process.env.DEMO };
   if (auth.can(req.user, 'adhesions.lire')) {
     out.applications = Object.fromEntries((await q('SELECT status, count(*)::int AS n FROM applications GROUP BY status')).map((r) => [r.status, r.n]));
     out.recentApplications = await q('SELECT id, nom, prenom, status, created_at FROM applications ORDER BY created_at DESC LIMIT 5');

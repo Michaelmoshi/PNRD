@@ -7,7 +7,8 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true
 const { pgTool, pgEnv } = require('../server/backup');
 
 const source = new URL(process.env.DATABASE_URL);
-const name = 'pnrd_test';
+const name = process.argv[2] || 'pnrd_test';
+if (!['pnrd_test', 'pnrd_demo'].includes(name)) throw new Error('Seules les bases de test et de demonstration peuvent etre recreees');
 if (source.pathname === `/${name}`) throw new Error('DATABASE_URL pointe deja sur la base de test');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pnrd-basetest-'));

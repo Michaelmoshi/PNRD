@@ -248,6 +248,7 @@ button, input, select, textarea { font-family: inherit; }
 .chart-dot--b { background: #d99a00; }
 .chart { display: block; width: 100%; height: auto; font: 12px var(--font); fill: var(--muted); }
 .chart-grid { stroke: var(--line); stroke-width: 1; }
+.chart-bar { transform-box: fill-box; transform-origin: bottom; }
 .chart-bar--a { fill: var(--navy); }
 .chart-bar--b { fill: #d99a00; }
 .chart-value { fill: var(--ink); font-weight: 600; }
