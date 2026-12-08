@@ -2,7 +2,7 @@
 import { h, toast, field, pageHead, dirty, mediaUrl } from './dom.js';
 import { icon } from './icons.js';
 import { get, put } from './api.js';
-import { PAGES, BLOCKS, BLOCK_ORDER } from './labels.js';
+import { sectionById, sectionOfBlock, blockLabel, textHref } from './sections.js';
 import { chooseMedia } from './views-content.js';
 
 // morceaux « à ne pas toucher » : commentaires, dessins, cartes et balises
@@ -60,32 +60,26 @@ export function parse(body) {
   return { parts, items };
 }
 
+// Les textes d'une entrée du menu : une ligne par zone, avec « Modifier »
+export function textRows(section, titles) {
+  return h('ul', { class: 'rows rows--flush' }, section.blocks.map(([page, key, label]) => h('li', null, h('a', { class: 'row', href: textHref(page, key) },
+    h('span', { class: 'row-body' }, h('strong', null, label), titles.get(`${page}/${key}`) && h('span', null, titles.get(`${page}/${key}`))),
+    h('span', { class: 'row-action' }, icon('pencil'), h('span', null, 'Modifier'))))));
+}
+export const blockTitles = async () => new Map((await get('/content')).map((r) => [`${r.page}/${r.key}`, r.title]));
+
+// Écran d'une page du site faite seulement de textes
+export async function pageTextsView(id) {
+  const section = sectionById(id);
+  if (!section) return h('p', null, 'Cette page n’existe pas.');
+  return h('div', { class: 'narrow' }, pageHead(section.label, section.intro, h('a', { class: 'btn', href: '/apercu/', target: '_blank', rel: 'noopener noreferrer' }, icon('eye'), 'Voir l’aperçu'), ['#/', 'Tableau de bord']),
+    h('div', { class: 'card card--list' }, textRows(section, await blockTitles())));
+}
+
 export async function textView(page, key, { can }) {
-  return page ? editor(page, key, can) : list();
-}
-
-const PAGE_ICON = { accueil: 'site', 'a-propos': 'partner', programmes: 'programme', membres: 'users', adhesion: 'userPlus', 'mentions-legales': 'text', confidentialite: 'shield' };
-
-// Une page = un bloc qui s'ouvre : bouton « Ouvrir / Fermer » toujours visible, et « Modifier » sur chaque partie
-async function list() {
-  const rows = await get('/content');
-  const rank = (k) => { const i = BLOCK_ORDER.indexOf(k); return i < 0 ? 99 : i; };
-  return h('div', null, pageHead('Textes des pages', '1. Ouvrez une page du site.  2. Cliquez sur « Modifier » à côté de la partie à corriger.', null, ['#/', 'Tableau de bord']),
-    Object.keys(PAGES).map((p) => {
-      const blocks = rows.filter((r) => r.page === p).sort((a, b) => rank(a.key) - rank(b.key));
-      if (!blocks.length) return null;
-      return h('details', { class: 'acc', open: p === 'accueil' },
-        h('summary', null,
-          h('span', { class: 'acc-icon' }, icon(PAGE_ICON[p] || 'text')),
-          h('span', { class: 'acc-title' }, h('strong', null, PAGES[p]), h('small', null, `${blocks.length} partie${blocks.length > 1 ? 's' : ''} à modifier`)),
-          h('span', { class: 'acc-toggle' }, h('span', { class: 'when-closed' }, 'Ouvrir'), h('span', { class: 'when-open' }, 'Fermer'), icon('down'))),
-        h('ul', { class: 'acc-list' }, blocks.map((r) => h('li', null, h('a', { class: 'row', href: `#/content/${r.page}/${r.key}` },
-          h('span', { class: 'row-body' }, h('strong', null, BLOCKS[r.key] || r.key), r.title && h('span', null, r.title)),
-          h('span', { class: 'row-action' }, icon('pencil'), h('span', null, 'Modifier')))))));
-    }));
-}
-
-async function editor(page, key, can) {
+  const section = sectionOfBlock(page, key);
+  const direct = section?.href === textHref(page, key);          // « À propos », « Notre vision » : le menu ouvre le texte lui-même
+  const back = !section || direct ? ['#/', 'Tableau de bord'] : [section.href, section.label];
   const block = await get(`/content/${page}/${key}`);
   let body = block.body;
   const { parts, items } = parse(body);
@@ -147,7 +141,7 @@ async function editor(page, key, can) {
     if (raw) raw.value = body;
   } },
   h('div', { class: 'card' }, rows.length ? rows : h('p', null, 'Cette partie ne contient pas de texte à modifier.')),
-  h('div', { class: 'savebar' }, submit, h('a', { class: 'btn btn--large', href: '#/content' }, 'Annuler')));
+  h('div', { class: 'savebar' }, submit, h('a', { class: 'btn btn--large', href: back[0] }, 'Annuler')));
 
   // mode réservé à l'administrateur : le code de la zone, pour ajouter ou retirer un paragraphe
   let raw = null;
@@ -163,5 +157,5 @@ async function editor(page, key, can) {
       } }, 'Enregistrer le code'));
   }
 
-  return h('div', { class: 'narrow' }, pageHead(BLOCKS[key] || key, PAGES[page] || page, h('a', { class: 'btn', href: '/apercu/', target: '_blank', rel: 'noopener noreferrer' }, icon('eye'), 'Voir l’aperçu'), ['#/content', 'Textes des pages']), form, advanced);
+  return h('div', { class: 'narrow' }, pageHead(direct ? section.label : blockLabel(page, key), direct ? 'Le texte de cette section de la page d’accueil.' : section?.label, h('a', { class: 'btn', href: '/apercu/', target: '_blank', rel: 'noopener noreferrer' }, icon('eye'), 'Voir l’aperçu'), back), form, advanced);
 }

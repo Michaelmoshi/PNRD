@@ -9,7 +9,7 @@ const PUBLISHED = { key: 'published', label: 'Afficher sur le site', type: 'bool
 const ORIGINAL_SLIDES = { 'slide--renouveau': 'assets/images/hero/slide-1-renouveau.jpeg', 'slide--jeunesse': 'assets/images/hero/slide-2-jeunesse.jpeg', 'slide--diversite': 'assets/images/hero/slide-3-diversite.jpeg' };
 
 export const RESOURCES = {
-  slides: { title: 'Bandeau d’accueil', intro: 'Les images qui défilent en haut de la page d’accueil.', add: 'Ajouter une grande photo', none: 'Aucune grande photo', order: true,
+  slides: { title: 'Slides', intro: 'Les images qui défilent en haut de la page d’accueil.', add: 'Ajouter une grande photo', none: 'Aucune grande photo', order: true,
     name: (r) => r.title, meta: (r) => r.subtitle, image: (r) => r.image_id, fallback: (r) => ORIGINAL_SLIDES[r.style], icon: 'photo',
     fields: [{ key: 'image_id', label: 'Photo de fond', type: 'media', fallback: (r) => ORIGINAL_SLIDES[r.style], help: 'Choisissez de préférence une photo horizontale.' },
       { key: 'title', label: 'Grand titre', required: true }, { key: 'subtitle', label: 'Phrase sous le titre' }, { key: 'eyebrow', label: 'Petit texte au-dessus du titre' }, PUBLISHED] },
@@ -458,7 +458,7 @@ const LABELS = { 'contact.adresse': 'Adresse du siège', 'contact.email': 'Adres
 const HELP = { 'contact.telephone': 'Avec l’indicatif du pays, par exemple +243 842 042 152.', 'social.whatsapp': 'Sous la forme https://wa.me/243… (votre numéro sans le +).',
  };
 const SETTINGS_PAGES = {
-  contact: { title: 'Coordonnées', intro: 'Affichées sur la page d’accueil et en bas de toutes les pages.', match: (k) => /^(contact|social)\./.test(k) },
+  contact: { title: 'Contact', intro: 'Coordonnées affichées sur la page d’accueil et en bas de toutes les pages.', match: (k) => /^(contact|social)\./.test(k) },
   chiffres: { title: 'Chiffres clés', intro: 'Les quatre grands nombres de la page d’accueil.', match: (k) => k.startsWith('stats.') },
   google: { title: 'Présence sur Google', intro: 'Le titre et le résumé de chaque page dans Google et lors d’un partage.', match: (k) => k.startsWith('seo.') },
 };

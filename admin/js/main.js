@@ -10,7 +10,8 @@ import { usersView, rolesView } from './views-admin.js';
 import { auditView, backupsView, configView } from './views-system.js';
 import { publishView } from './views-publish.js';
 import { resourceView, settingsView, mediaView } from './views-content.js';
-import { textView } from './views-text.js';
+import { textView, pageTextsView, textRows, blockTitles } from './views-text.js';
+import { HOME, PAGES_MENU, sectionById, sectionOfBlock } from './sections.js';
 import { createSearch } from './search.js';
 
 const app = document.getElementById('app');
@@ -18,30 +19,24 @@ let me = null;
 
 const can = (perm) => !!me && (me.permissions.includes('*') || me.permissions.includes(perm));
 
+// L'ordre des deux premiers groupes suit le site (admin/js/sections.js)
+const content = (s) => ({ ...s, perm: 'contenu.lire' });
 const NAV = [
   { id: 'home', href: '#/', label: 'Tableau de bord', icon: 'grid' },
-  { group: 'Contenu' },
-  { id: 'slides', href: '#/r/slides', label: 'Bandeau d’accueil', icon: 'slides', perm: 'contenu.lire' },
-  { id: 'agenda', href: '#/r/agenda', label: 'Agenda', icon: 'calendar', perm: 'contenu.lire' },
-  { id: 'events', href: '#/r/events', label: 'Événements passés', icon: 'video', perm: 'contenu.lire' },
-  { id: 'content', href: '#/content', label: 'Textes des pages', icon: 'text', perm: 'contenu.lire' },
-  { id: 'media', href: '#/media', label: 'Photos', icon: 'photo', perm: 'contenu.lire' },
-  { group: 'Le parti' },
-  { id: 'members', href: '#/r/members', label: 'Équipe', icon: 'users', perm: 'contenu.lire' },
-  { id: 'programmes', href: '#/r/programmes', label: 'Programmes', icon: 'programme', perm: 'contenu.lire' },
-  { id: 'partners', href: '#/r/partners', label: 'Partenaires', icon: 'partner', perm: 'contenu.lire' },
-  { group: 'Relations' },
+  { group: 'Page d’accueil' },
+  ...HOME.map(content),
+  { group: 'Autres pages' },
+  ...PAGES_MENU.map(content),
+  { group: 'Reçus' },
   { id: 'applications', href: '#/applications', label: 'Adhésions', icon: 'userPlus', perm: 'adhesions.lire', badge: true },
   { id: 'messages', href: '#/messages', label: 'Messages', icon: 'mail', perm: 'messages.lire', badge: true },
-  { group: 'Site' },
+  { group: 'Gestion' },
   { id: 'publish', href: '#/publish', label: 'Publication', icon: 'publish', perm: 'contenu.lire', badge: true },
-  { id: 'contact', href: '#/settings/contact', label: 'Coordonnées', icon: 'phone', perm: 'contenu.lire' },
-  { id: 'chiffres', href: '#/settings/chiffres', label: 'Chiffres clés', icon: 'chart', perm: 'contenu.lire' },
+  { id: 'media', href: '#/media', label: 'Photos', icon: 'photo', perm: 'contenu.lire' },
   { id: 'google', href: '#/settings/google', label: 'Présence sur Google', icon: 'search', perm: 'contenu.lire' },
-  { group: 'Accès' },
+  { group: 'Administration' },
   { id: 'users', href: '#/users', label: 'Utilisateurs', icon: 'users', perm: '*' },
   { id: 'roles', href: '#/roles', label: 'Rôles & permissions', icon: 'shield', perm: '*' },
-  { group: 'Système' },
   { id: 'audit', href: '#/audit', label: 'Historique', icon: 'clock', perm: '*' },
   { id: 'backups', href: '#/backups', label: 'Sauvegardes', icon: 'download', perm: '*' },
   { id: 'config', href: '#/config', label: 'Configuration', icon: 'lock', perm: '*' },
@@ -63,7 +58,8 @@ const CREATE = [
 const ROUTES = [
   [/^$/, () => 'home', (_m, ctx) => homeView(ctx)],
   [/^r\/(slides|programmes|events|agenda|members|partners|member-categories)(?:\/(new|calendrier|liste|\d+))?$/, (m) => (m[1] === 'member-categories' ? 'members' : m[1]), (m, ctx) => resourceView(m[1], m[2], ctx)],
-  [/^content(?:\/([\w-]+)\/([\w-]+))?$/, () => 'content', (m, ctx) => textView(m[1], m[2], ctx)],
+  [/^content\/([\w-]+)\/([\w-]+)$/, (m) => sectionOfBlock(m[1], m[2])?.id, (m, ctx) => textView(m[1], m[2], ctx)],
+  [/^page\/([\w-]+)$/, (m) => m[1], (m) => pageTextsView(m[1])],
   [/^settings(?:\/([\w-]+))?$/, (m) => m[1] || 'contact', (m, ctx) => settingsView(m[1], ctx)],
   [/^media$/, () => 'media', () => mediaView()],
   [/^publish$/, () => 'publish', (_m, ctx) => publishView(ctx)],
@@ -270,6 +266,7 @@ async function route() {
   const loading = setTimeout(() => clear(main).append(h('div', { class: 'loading', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Chargement…')), 150);
   try {
     const node = found ? await found[2](found[0], { me, can, logout, reload: show }) : h('p', null, 'Cette page n’existe pas.');
+    await addSectionTexts(node, current);
     if (location.hash.replace(/^#\/?/, '').split('?')[0] !== hash) return;          // on a change de page entre-temps
     setBackground(false);
     clear(main).append(node);
@@ -284,6 +281,16 @@ async function route() {
   if (panel) (panel.querySelector('input:not([type=checkbox]), textarea, select') || panel).focus({ preventScroll: true });
   else { window.scrollTo(0, 0); main.focus({ preventScroll: true }); }
   refreshStatus();
+}
+
+// Écrans de liste et de réglages : les textes de la section sont réunis ici, sous le titre
+async function addSectionTexts(node, id) {
+  const section = sectionById(id);
+  const head = node.querySelector?.('.page-head');
+  if (!section?.blocks.length || !head || !/^#\/(r|settings)\//.test(section.href)) return;
+  head.after(h('section', { class: 'card widget section-texts' },
+    h('header', { class: 'widget-head' }, h('div', null, h('h2', null, 'Textes affichés sur le site'))),
+    textRows(section, await blockTitles())));
 }
 
 // Panneau latéral ouvert : le reste de la console n'est plus actif

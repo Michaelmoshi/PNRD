@@ -2,7 +2,8 @@
 import { h, clear } from './dom.js';
 import { icon } from './icons.js';
 import { get } from './api.js';
-import { PAGES, BLOCKS } from './labels.js';
+import { PAGES } from './labels.js';
+import { sectionOfBlock, blockLabel } from './sections.js';
 
 const plain = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -11,8 +12,8 @@ window.addEventListener('content-changed', () => { index = null; });
 
 async function build(can) {
   const items = [
-    ['Coordonnées : téléphone, e-mail, réseaux', 'Réglages', '#/settings/contact', 'phone'],
-    ['Chiffres clés de l’accueil', 'Réglages', '#/settings/chiffres', 'chart'],
+    ['Contact : téléphone, e-mail, réseaux', 'Page d’accueil', '#/settings/contact', 'phone'],
+    ['Chiffres clés', 'Page d’accueil', '#/settings/chiffres', 'chart'],
     ['Publier le site', 'Publication', '#/publish', 'publish'],
     ['Photos', 'Contenu', '#/media', 'photo'],
   ];
@@ -23,7 +24,7 @@ async function build(can) {
     events.forEach((r) => items.push([r.title, 'Événement passé', `#/r/events/${r.id}`, 'video']));
     members.forEach((r) => items.push([r.full_name, `Équipe · ${r.function}`, `#/r/members/${r.id}`, 'user']));
     partners.forEach((r) => items.push([r.name, 'Partenaire', `#/r/partners/${r.id}`, 'partner']));
-    blocks.forEach((b) => items.push([BLOCKS[b.key] || b.key, `Texte · ${PAGES[b.page] || b.page}${b.title ? ` · ${b.title}` : ''}`, `#/content/${b.page}/${b.key}`, 'text']));
+    blocks.forEach((b) => items.push([blockLabel(b.page, b.key), `Texte · ${sectionOfBlock(b.page, b.key)?.label || PAGES[b.page] || b.page}${b.title ? ` · ${b.title}` : ''}`, `#/content/${b.page}/${b.key}`, 'text']));
   }
   if (can('adhesions.lire')) (await get('/applications')).forEach((r) => items.push([`${r.prenom} ${r.nom}`, 'Demande d’adhésion', `#/applications/${r.id}`, 'userPlus']));
   return items.map(([title, kind, href, ic]) => ({ title, kind, href, ic, key: plain(`${title} ${kind}`) }));
