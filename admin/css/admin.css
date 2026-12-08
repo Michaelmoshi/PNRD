@@ -248,9 +248,11 @@ button, input, select, textarea { font-family: inherit; }
 .chart-dot--b { background: #d99a00; }
 .chart { display: block; width: 100%; height: auto; font: 12px var(--font); fill: var(--muted); }
 .chart-grid { stroke: var(--line); stroke-width: 1; }
+.chart-bar { transform-box: fill-box; transform-origin: bottom; }
 .chart-bar--a { fill: var(--navy); }
 .chart-bar--b { fill: #d99a00; }
 .chart-value { fill: var(--ink); font-weight: 600; }
+.chart-note { margin: .75rem 0 0; color: var(--muted); font-size: .8125rem; }
 
 .agenda-list a, .feed a { display: flex; align-items: center; gap: .8rem; padding: .75rem 1.25rem; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; }
 .agenda-list li:last-child a, .feed li:last-child a { border-bottom: 0; }

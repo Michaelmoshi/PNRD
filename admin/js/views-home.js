@@ -15,7 +15,8 @@ const alertCell = (href, name, tone, n, text) => h('a', { class: 'alert', href }
   h('span', { class: `alert-icon alert-icon--${tone}` }, icon(name)), h('span', null, h('strong', { class: typeof n === 'string' ? 'is-text' : false }, n), h('small', null, text)));
 
 // Histogramme par mois, une ou deux séries (SVG : les hauteurs sont des attributs, pas du style)
-function chart(series) {
+// before : les valeurs affichées juste avant ; sans elles, les barres poussent depuis zéro, mois après mois.
+function chart(series, before) {
   const NS = 'http://www.w3.org/2000/svg';
   const el = (tag, attrs, text) => {
     const n = document.createElementNS(NS, tag);
@@ -43,11 +44,54 @@ function chart(series) {
       const x = middle - (series.length * width + (series.length - 1) * gap) / 2 + k * (width + gap);
       const bar = el('rect', { x, width, y: y(n), height: y(0) - y(n), rx: 4, class: `chart-bar chart-bar--${s.tone}` });
       bar.append(el('title', {}, `${s.name}, ${label(month)} : ${n}`));
-      svg.append(bar, el('text', { x: x + width / 2, y: y(n) - 5, 'text-anchor': 'middle', class: 'chart-value' }, n));
+      const value = el('text', { x: x + width / 2, y: y(n) - 5, 'text-anchor': 'middle', class: 'chart-value' }, n);
+      svg.append(bar, value);
+      const old = before ? before[k].rows[i].n : 0;
+      if (old !== n && !still()) {
+        const timing = { duration: 600, delay: before ? 0 : i * 90 + k * 40, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'backwards' };
+        bar.animate([{ transform: `scaleY(${old / n})` }, { transform: 'scaleY(1)' }], timing);
+        value.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+      }
     });
     svg.append(el('text', { x: middle, y: H - 6, 'text-anchor': 'middle' }, label(month)));
   });
   return svg;
+}
+
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sum = (rows) => rows.reduce((n, r) => n + r.n, 0);
+
+// Légende et graphique. Tant que rien n'a été reçu, un exemple animé montre comment il fonctionne :
+// chiffres calculés à l'écran, jamais enregistrés.
+function chartBox(series) {
+  const example = series.every((s) => !sum(s.rows));
+  const START = [[2, 3, 6, 4, 9, 1], [1, 2, 3, 2, 5, 0]];
+  const sample = (month) => series.map((s) => ({ ...s, rows: s.rows.map((r, i) => ({ month: r.month, n: START[s.tone === 'a' ? 0 : 1][i] + (i === 5 ? month[s.tone] : 0) })) }));
+  const box = h('div', { class: 'chart-box' });
+  const show = (data, before) => box.replaceChildren(...[
+    h('p', { class: 'chart-legend' }, data.map((x) => h('span', null, h('i', { class: `chart-dot chart-dot--${x.tone}`, 'aria-hidden': 'true' }), x.name, ' ', h('strong', null, sum(x.rows)))),
+      example && h('span', { class: 'pill pill--warn' }, 'Exemple')),
+    chart(data, before),
+    example && h('p', { class: 'chart-note' }, 'Chiffres inventés pour montrer le graphique. Les vrais apparaîtront à la première demande ou au premier message.'),
+  ].filter(Boolean));
+  if (!example) { show(series); return box; }
+
+  const extra = { a: 0, b: 0 };                                   // ce qui « arrive » pendant le mois en cours
+  let current = sample(extra);
+  let shown = false;
+  show(current);
+  if (still()) return box;
+  const timer = setInterval(() => {
+    if (!box.isConnected) { if (shown) clearInterval(timer); return; }
+    shown = true;
+    if (document.hidden) return;
+    const restart = extra.a >= 10;
+    if (restart) { extra.a = 0; extra.b = 0; } else { extra.a += 1; if (extra.a % 2 === 0) extra.b += 1; }
+    const next = sample(extra);
+    show(next, restart ? undefined : current);
+    current = next;
+  }, 1500);
+  return box;
 }
 
 const ago = (iso) => {
@@ -93,7 +137,6 @@ export async function homeView({ me, can }) {
 
   // Rythme : les chiffres du site, puis ce que le parti a reçu mois par mois
   const metric = (href, label, n) => h('a', { class: 'metric', href }, h('span', null, label), h('strong', null, n));
-  const sum = (rows) => rows.reduce((n, r) => n + r.n, 0);
   const series = [
     d.applicationsByMonth && { name: 'Adhésions', tone: 'a', rows: d.applicationsByMonth },
     d.messagesByMonth && { name: 'Messages', tone: 'b', rows: d.messagesByMonth },
@@ -102,9 +145,7 @@ export async function homeView({ me, can }) {
   const rhythm = d.content && card('Rythme du parti', 'Ce que présente le site, et ce que vous avez reçu en 6 mois', null,
     h('div', { class: 'metrics' }, metric('#/r/programmes', 'Programmes en ligne', d.content.programmes), metric('#/r/members', 'Membres de l’équipe', d.content.members),
       metric('#/r/partners', 'Partenaires affichés', d.content.partners), d.applications && metric('#/applications', 'Demandes d’adhésion', received)),
-    series.length > 0 && h('div', { class: 'chart-box' },
-      h('p', { class: 'chart-legend' }, series.map((x) => h('span', null, h('i', { class: `chart-dot chart-dot--${x.tone}`, 'aria-hidden': 'true' }), x.name, ' ', h('strong', null, sum(x.rows))))),
-      chart(series)));
+    series.length > 0 && chartBox(series));
 
   const agenda = d.upcoming && card('Agenda', 'Prochains événements publiés', ['#/r/agenda', 'Calendrier'],
     d.upcoming.length ? h('ul', { class: 'agenda-list' }, d.upcoming.map((e) => {
