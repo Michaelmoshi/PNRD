@@ -194,7 +194,14 @@ const previewPages = wrap(async (req, res, next) => {
   if (!p || p.endsWith('/')) p += 'index.html';
   const map = await generate(db, SITE);
   if (!map.has(p)) return next();
-  res.set({ 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP }).type(path.extname(p)).send(map.get(p));
+  res.set({ 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP });
+  // « cadre » : l'aperçu en direct de la console affiche la page dans un cadre, uniquement depuis ce même serveur
+  let page = map.get(p);
+  if (req.query.cadre) {
+    res.set({ 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'") });
+    page = String(page).replace(/<script\b[\s\S]*?<\/script>/gi, '');        // le cadre n'exécute rien : autant ne rien envoyer
+  }
+  res.type(path.extname(p)).send(page);
 });
 
 module.exports = { admin, publicSite, previewPages, refreshLive, refreshAgenda, status };

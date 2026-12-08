@@ -76,6 +76,67 @@ export async function pageTextsView(id) {
     h('div', { class: 'card card--list' }, textRows(section, await blockTitles())));
 }
 
+// Aperçu en direct : la vraie section du site (mêmes styles), que l'on retouche pendant la frappe
+const SELECTORS = { hero: '.ap-hero', aside: '.adhesion-aside', main: 'main#contenu' };
+const squash = (s) => s.replace(/[ \t\r\n]+/g, ' ').trim();
+
+function livePreview(page, key, items) {
+  const file = page === 'accueil' ? 'index.html' : `pages/${page}.html`;
+  const nodes = new Map();                                       // élément du formulaire -> texte ou image de l'aperçu
+  const frame = h('iframe', { class: 'preview-frame', title: 'Aperçu de la section', tabindex: '-1', sandbox: 'allow-same-origin', src: `/apercu/${file}?cadre=1` });
+  const stage = h('div', { class: 'preview-stage is-loading' }, frame);
+  const view = (mode) => {
+    stage.classList.toggle('is-phone', mode === 'phone');
+    for (const btn of tabs.children) btn.setAttribute('aria-pressed', String(btn.dataset.mode === mode));
+  };
+  const tabs = h('div', { class: 'preview-modes', role: 'group', 'aria-label': 'Taille de l’aperçu' },
+    [['desktop', 'Ordinateur'], ['phone', 'Téléphone']].map(([mode, label]) => h('button', { type: 'button', 'data-mode': mode, onclick: () => view(mode) }, label)));
+  view(matchMedia('(min-width: 1181px)').matches ? 'desktop' : 'phone');
+
+  frame.addEventListener('load', () => {
+    const doc = frame.contentDocument;
+    const section = doc?.querySelector(SELECTORS[key] || `section#${key}`);
+    stage.classList.remove('is-loading');
+    if (!section) { stage.replaceChildren(h('p', { class: 'widget-empty' }, 'L’aperçu n’est pas disponible pour cette partie.')); return; }
+    doc.body.replaceChildren(section);
+    for (const link of doc.querySelectorAll('a, button, input, iframe')) { link.style.pointerEvents = 'none'; link.tabIndex = -1; }
+    const walker = doc.createTreeWalker(section, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    while (walker.nextNode()) if (squash(walker.currentNode.nodeValue)) texts.push(walker.currentNode);
+    const used = new Set();
+    const images = [...section.querySelectorAll('img')];
+    for (const item of items) {
+      if (item.type === 'text') {
+        const found = texts.find((n) => !used.has(n) && squash(n.nodeValue) === squash(item.value));
+        if (found) { used.add(found); nodes.set(item, found); }
+      } else {
+        const name = item.src.split('/').pop();
+        const found = images.find((i) => !used.has(i) && i.getAttribute('src')?.endsWith(name));
+        if (found) { used.add(found); found.loading = 'eager'; nodes.set(item, found); }
+      }
+    }
+  });
+
+  const element = (item) => { const n = nodes.get(item); return n && (n.nodeType === 3 ? n.parentElement : n); };
+  let marked = null;
+  return {
+    node: h('aside', { class: 'editor-preview' }, h('div', { class: 'preview-head' }, h('h2', null, 'Aperçu en direct'), tabs), stage,
+      h('p', { class: 'help' }, 'Il suit ce que vous écrivez. Rien ne change sur le site avant « Enregistrer » puis « Publier ».')),
+    text(item, value) { const n = nodes.get(item); if (n) n.nodeValue = value; },
+    image(item, src) { const n = nodes.get(item); if (n) n.src = src; },
+    mark(item) {                                                  // entoure dans l'aperçu ce que l'on est en train de modifier
+      if (marked) marked.style.outline = '';
+      marked = item && element(item);
+      if (!marked) return;
+      marked.style.outline = '5px solid #f3cb41';
+      marked.style.outlineOffset = '4px';
+      const win = frame.contentWindow;
+      win.scrollTo({ top: marked.getBoundingClientRect().top + win.scrollY - win.innerHeight / 3, behavior: 'smooth' });
+    },
+    reload() { nodes.clear(); stage.classList.add('is-loading'); frame.contentWindow.location.reload(); },
+  };
+}
+
 export async function textView(page, key, { can }) {
   const section = sectionOfBlock(page, key);
   const direct = section?.href === textHref(page, key);          // « À propos », « Notre vision » : le menu ouvre le texte lui-même
@@ -83,12 +144,22 @@ export async function textView(page, key, { can }) {
   const block = await get(`/content/${page}/${key}`);
   let body = block.body;
   const { parts, items } = parse(body);
+  for (const item of items) if (item.type === 'image') item.src = readAttr(parts[item.index], 'src');
+  const preview = livePreview(page, key, items);
   const readers = [];
-  const changed = () => { dirty.on = true; };
+  const unsaved = h('p', { class: 'unsaved', role: 'status', hidden: true }, 'Modifications non enregistrées');
+  const changed = () => { dirty.on = true; unsaved.hidden = false; };
 
-  const rows = items.map((item) => {
+  // Les textes, rangés par blocs : un nouveau bloc à chaque sous-titre
+  const groups = [{ title: 'Textes', fields: [] }];
+  const photos = [];
+
+  for (const item of items) {
     if (item.type === 'text') {
-      const input = h('textarea', { rows: String(Math.min(8, Math.max(1, Math.ceil(item.value.length / 70)))), oninput: changed }, item.value);
+      if (item.label === 'Sous-titre') groups.push({ title: item.value, fields: [] });
+      const input = h('textarea', { rows: String(Math.min(9, Math.max(1, Math.ceil(item.value.length / 55)))), class: /titre/i.test(item.label) ? 'is-title' : false,
+        oninput: () => { changed(); preview.text(item, squash(input.value)); },
+        onfocus: () => preview.mark(item), onblur: () => preview.mark(null) }, item.value);
       readers.push(() => {
         const v = input.value.replace(/\s*\n\s*/g, ' ').trim();
         if (v === item.value) return;                                       // inchangé : on garde l'écriture d'origine
@@ -97,12 +168,12 @@ export async function textView(page, key, { can }) {
         item.value = v;
       });
       item.input = input;
-      return field(item.label, input);
+      groups[groups.length - 1].fields.push(field(item.label, input));
+      continue;
     }
     const tag = parts[item.index];
-    let src = readAttr(tag, 'src');
-    const alt = h('input', { type: 'text', value: readAttr(tag, 'alt'), oninput: changed });
-    const img = h('img', { src: mediaUrl(src), alt: '' });
+    const alt = h('input', { type: 'text', value: readAttr(tag, 'alt'), oninput: changed, onfocus: () => preview.mark(item), onblur: () => preview.mark(null) });
+    const img = h('img', { src: mediaUrl(item.src), alt: '', class: /\.(svg|png)$/i.test(item.src) ? 'is-contain' : false });
     let newSrc = null;
     readers.push(() => {
       let t = parts[item.index];
@@ -110,17 +181,19 @@ export async function textView(page, key, { can }) {
       if (alt.value !== readAttr(t, 'alt')) t = t.replace(/(\salt=")[^"]*(")/, (_, a, b) => a + attr(alt.value) + b);
       parts[item.index] = t;
     });
-    return h('div', { class: 'field' }, h('span', { class: 'label' }, 'Photo'),
-      h('div', { class: 'photo-field' }, h('div', { class: 'photo-preview' }, img), h('button', { type: 'button', class: 'btn', onclick: async () => {
+    photos.push(h('div', { class: 'photo-card' },
+      h('div', { class: 'photo-card-image' }, img, h('button', { type: 'button', class: 'btn btn--small', onclick: async () => {
         const m = await chooseMedia();
         if (!m) return;
         newSrc = page === 'accueil' ? m.path : `../${m.path}`;
         img.src = mediaUrl(m.path);
+        img.classList.toggle('is-contain', /\.(svg|png)$/i.test(m.path));
+        preview.image(item, mediaUrl(m.path));
         if (!alt.value && m.alt) alt.value = m.alt;
         changed();
-      } }, icon('photo'), 'Changer la photo')),
-      field('Que montre la photo ?', alt));
-  });
+      } }, icon('photo'), 'Changer')),
+      field('Que montre la photo ?', alt)));
+  }
 
   const save = async (next, button) => {
     button.disabled = true;
@@ -129,9 +202,13 @@ export async function textView(page, key, { can }) {
       await put(`/content/${page}/${key}`, { body: next, ...(heading && { title: heading.value }) });
       body = next;
       dirty.on = false;
+      unsaved.hidden = true;
       toast(can('publier') ? 'Enregistré. Pensez à publier.' : 'Enregistré');
     } finally { button.disabled = false; }
   };
+
+  const cards = groups.filter((g) => g.fields.length).map((g) => h('section', { class: 'card editor-card' }, h('h2', null, g.title), g.fields));
+  if (photos.length) cards.push(h('section', { class: 'card editor-card' }, h('h2', null, photos.length > 1 ? 'Photos' : 'Photo'), h('div', { class: 'photo-grid' }, photos)));
 
   const submit = h('button', { type: 'submit', class: 'btn btn--primary btn--large' }, 'Enregistrer');
   const form = h('form', { class: 'form', novalidate: true, onsubmit: async (e) => {
@@ -140,8 +217,8 @@ export async function textView(page, key, { can }) {
     await save(parts.join(''), submit);
     if (raw) raw.value = body;
   } },
-  h('div', { class: 'card' }, rows.length ? rows : h('p', null, 'Cette partie ne contient pas de texte à modifier.')),
-  h('div', { class: 'savebar' }, submit, h('a', { class: 'btn btn--large', href: back[0] }, 'Annuler')));
+  cards.length ? cards : h('div', { class: 'card' }, h('p', null, 'Cette partie ne contient pas de texte à modifier.')),
+  h('div', { class: 'savebar' }, submit, h('a', { class: 'btn btn--large', href: back[0] }, 'Annuler'), unsaved));
 
   // mode réservé à l'administrateur : le code de la zone, pour ajouter ou retirer un paragraphe
   let raw = null;
@@ -157,5 +234,9 @@ export async function textView(page, key, { can }) {
       } }, 'Enregistrer le code'));
   }
 
-  return h('div', { class: 'narrow' }, pageHead(direct ? section.label : blockLabel(page, key), direct ? 'Le texte de cette section de la page d’accueil.' : section?.label, h('a', { class: 'btn', href: '/apercu/', target: '_blank', rel: 'noopener noreferrer' }, icon('eye'), 'Voir l’aperçu'), back), form, advanced);
+  const full = `/apercu/${page === 'accueil' ? '' : `pages/${page}.html`}${page === 'accueil' && !SELECTORS[key] ? `#${key}` : ''}`;
+  return h('div', { class: 'editor-page' },
+    pageHead(direct ? section.label : blockLabel(page, key), direct ? 'Le texte de cette section de la page d’accueil.' : section?.label,
+      h('a', { class: 'btn', href: full, target: '_blank', rel: 'noopener noreferrer' }, icon('external'), 'Voir sur le site'), back),
+    h('div', { class: 'editor' }, h('div', { class: 'editor-form' }, form, advanced), preview.node));
 }

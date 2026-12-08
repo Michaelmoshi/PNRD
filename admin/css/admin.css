@@ -381,6 +381,35 @@ textarea.code { font-family: Consolas, 'Courier New', monospace; font-size: .812
 .more[open] > summary { margin-bottom: .85rem; }
 .stat-fields { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0 1rem; }
 .stat-fields legend { float: left; grid-column: 1 / -1; margin-bottom: .75rem; padding: 0; font-weight: 600; }
+/* éditeur de textes : formulaire à gauche, aperçu en direct à droite */
+.editor { display: grid; grid-template-columns: minmax(340px, 5fr) minmax(0, 6fr); gap: 1.25rem; align-items: start; }
+.editor-form { min-width: 0; }
+.editor-card { margin-bottom: 1rem; }
+.editor-card h2 { margin: 0 0 1rem; font-size: .9375rem; }
+.editor-card .field:last-child { margin-bottom: 0; }
+.editor-card textarea.is-title { font-weight: 600; font-size: 1.05rem; }
+.editor-card textarea { field-sizing: content; }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 1rem; }
+.photo-card .field { margin: .6rem 0 0; }
+.photo-card-image { position: relative; overflow: hidden; aspect-ratio: 4 / 3; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.photo-card-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photo-card-image img.is-contain { object-fit: contain; }
+.photo-card-image .btn { position: absolute; right: .5rem; bottom: .5rem; box-shadow: 0 2px 10px rgba(10, 47, 85, .25); }
+.unsaved { display: flex; align-items: center; gap: .4rem; margin: 0 0 0 auto; color: var(--gold-ink); font-size: .8125rem; font-weight: 600; }
+.unsaved::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #d99a00; }
+.unsaved[hidden] { display: none; }
+.editor-preview { position: sticky; top: calc(var(--top-h) + 1rem); min-width: 0; }
+.preview-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; margin-bottom: .6rem; }
+.preview-head h2 { margin: 0; font-size: .9375rem; }
+.preview-modes { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; }
+.preview-modes button { min-height: 30px; padding: .2rem .7rem; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: .8125rem; font-weight: 500; cursor: pointer; }
+.preview-modes button[aria-pressed='true'] { background: var(--navy); color: #fff; }
+.preview-stage { height: clamp(360px, calc(100vh - 250px), 680px); overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; box-shadow: 0 10px 30px rgba(10, 47, 85, .08); }
+.preview-stage.is-loading .preview-frame { opacity: 0; }
+/* ordinateur : le site est dessiné deux fois plus large puis réduit de moitié ; téléphone : taille réelle */
+.preview-frame { display: block; width: 200%; height: 200%; border: 0; transform: scale(.5); transform-origin: 0 0; transition: opacity 160ms ease; }
+.preview-stage.is-phone { background: var(--bg); }
+.preview-stage.is-phone .preview-frame { width: min(390px, 100%); height: 100%; margin: 0 auto; transform: none; background: #fff; }
 .photo-field { display: flex; align-items: flex-start; flex-wrap: wrap; gap: .75rem; }
 .photo-preview { display: grid; place-items: center; width: 220px; max-width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border: 1px dashed var(--field); border-radius: var(--radius); background: var(--bg); }
 .photo-preview img { width: 100%; height: 100%; object-fit: contain; }
@@ -623,6 +652,8 @@ a.row-action { text-decoration: none; }
 
 /* ============================================================ écrans moyens */
 @media (max-width: 1180px) {
+  .editor { grid-template-columns: minmax(0, 1fr); }
+  .editor-preview { position: static; }
   .columns--wide, .agenda-layout { grid-template-columns: minmax(0, 1fr); }
   .items-head, .item { grid-template-columns: minmax(0, 1fr) 130px 120px 114px; }
   .account-text { display: none; }
@@ -736,6 +767,11 @@ a.row-action { text-decoration: none; }
   .gallery-tools .icon-btn { width: 100%; }
   .gallery-tools input[type='text'] { min-height: 44px; font-size: 1rem; }
   .photo-preview { width: 100%; max-width: 340px; }
+  .photo-grid { grid-template-columns: 1fr; }
+  .photo-card-image .btn { min-height: 44px; }
+  .preview-modes button { min-height: 40px; }
+  .preview-stage { height: 440px; }
+  .unsaved { flex-basis: 100%; margin: 0; order: -1; }
   .stat-fields { grid-template-columns: 1fr; }
   .steps { grid-template-columns: 1fr 1fr; }
   .kv { grid-template-columns: 1fr; gap: 0; }
