@@ -5,7 +5,7 @@
 
 body { margin: 0; font-family: 'Inter', system-ui, 'Segoe UI', Arial, sans-serif; font-size: 1.0625rem; line-height: 1.55; color: #1b2a3a; background: #f4f7fa; }
 main { max-width: 720px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
-header { display: flex; align-items: center; gap: 1rem; padding-bottom: 1rem; border-bottom: 4px solid #ffcc00; }
+header { display: flex; align-items: center; gap: 1rem; padding-bottom: 1rem; border-bottom: 4px solid #f8d766; }
 header img { border-radius: 10px; }
 h1, h2 { font-family: 'Montserrat', 'Inter', sans-serif; }
 h1 { margin: 0; color: #003f78; font-size: 1.6rem; line-height: 1.2; }
@@ -15,8 +15,8 @@ h2 { margin: 0 0 .5rem; color: #00529b; font-size: 1.15rem; }
 ol, ul { margin: .25rem 0; padding-left: 1.4rem; }
 li { margin-bottom: .3rem; }
 p { margin: .4rem 0; }
-.rule { background: #fff6d1; border-color: #f1df97; font-size: 1.12rem; }
-.tip { color: #4c6a12; }
+.rule { background: #fdf8e6; border-color: #f0e3b4; font-size: 1.12rem; }
+.tip { color: #3d7a1e; }
 .warning { padding: .6rem .8rem; border-radius: 8px; background: #fdecea; color: #8a1c15; }
 
 @media print {
