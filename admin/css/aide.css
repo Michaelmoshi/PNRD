@@ -16,7 +16,7 @@ ol, ul { margin: .25rem 0; padding-left: 1.4rem; }
 li { margin-bottom: .3rem; }
 p { margin: .4rem 0; }
 .rule { background: #fdf8e6; border-color: #f0e3b4; font-size: 1.12rem; }
-.tip { color: #3d7a1e; }
+.tip { color: #0f7a55; }
 .warning { padding: .6rem .8rem; border-radius: 8px; background: #fdecea; color: #8a1c15; }
 
 @media print {
