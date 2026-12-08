@@ -266,6 +266,7 @@ async function route() {
     a.classList.toggle('is-current', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
+  document.querySelector('.side .nav-link.is-current')?.scrollIntoView({ block: 'nearest' });   // l'entrée ouverte reste visible dans le menu
   const loading = setTimeout(() => clear(main).append(h('div', { class: 'loading', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Chargement…')), 150);
   try {
     const node = found ? await found[2](found[0], { me, can, logout, reload: show }) : h('p', null, 'Cette page n’existe pas.');

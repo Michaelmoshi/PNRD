@@ -45,6 +45,7 @@ export function ask({ title, text, yes = 'Confirmer', no = 'Annuler', danger = f
   return new Promise((resolve) => {
     const done = (v) => { dlg.close(); dlg.remove(); resolve(v); };
     const dlg = h('dialog', { class: 'dialog dialog--small' },
+      h('span', { class: `dialog-icon${danger ? ' dialog-icon--danger' : ''}`, 'aria-hidden': 'true' }, icon(danger ? 'alert' : 'check')),
       h('h2', null, title), text && h('p', null, text),
       h('div', { class: 'dialog-actions' },
         h('button', { type: 'button', class: 'btn', autofocus: true, onclick: () => done(false) }, no),

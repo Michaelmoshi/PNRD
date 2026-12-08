@@ -97,14 +97,14 @@ export function chooseMedia(selected) {
     const close = (v) => { dlg.close(); dlg.remove(); resolve(v); };
     const grid = h('div', { class: 'picker-grid' });
     const dlg = h('dialog', { class: 'dialog', 'aria-label': 'Choisir une photo' },
-      h('div', { class: 'dialog-head' }, h('h2', null, 'Choisir une photo'), h('button', { type: 'button', class: 'btn btn--small', onclick: () => close(undefined) }, 'Fermer')),
+      h('div', { class: 'dialog-head' }, h('h2', null, 'Choisir une photo'), h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Fermer', title: 'Fermer', onclick: () => close(undefined) }, icon('close'))),
       uploadButton('Ajouter une photo depuis cet appareil', 'btn btn--primary btn--block', false, ([m]) => close(m)),
       grid);
     dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(undefined); });
     document.body.append(dlg);
     dlg.showModal();
     get('/media').then((all) => all.filter((m) => m.kind === 'image')).then((items) => grid.append(...(items.length ? items.map((m) => h('button', { type: 'button', class: `pick${m.id === selected ? ' is-selected' : ''}`, onclick: () => close(m) },
-      h('img', { src: mediaUrl(m.path), alt: m.alt || 'Photo sans description', loading: 'lazy' }))) : [h('p', { class: 'help' }, 'Aucune photo pour le moment.')])));
+      h('img', { src: mediaUrl(m.path), alt: m.alt || 'Photo sans description', loading: 'lazy', class: /\.(svg|png)$/i.test(m.path) ? 'is-contain' : false }))) : [h('p', { class: 'help' }, 'Aucune photo pour le moment.')])));
   });
 }
 

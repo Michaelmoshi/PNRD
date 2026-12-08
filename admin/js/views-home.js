@@ -64,7 +64,7 @@ export async function homeView({ me, can }) {
   const alerts = [
     fresh > 0 && alertCell('#/applications', 'userPlus', 'accent', fresh, `demande${fresh > 1 ? 's' : ''} d’adhésion à examiner`),
     waiting > 0 && alertCell('#/messages', 'mail', 'blue', waiting, `message${waiting > 1 ? 's' : ''} à traiter`),
-    pending && alertCell('#/publish', 'publish', 'accent', 'Publier le site', d.publication.published ? 'Des changements attendent' : 'Le site n’a pas encore été publié'),
+    pending && !can('publier') && alertCell('#/publish', 'publish', 'accent', 'Publier le site', d.publication.published ? 'Des changements attendent' : 'Le site n’a pas encore été publié'),
     d.expiredApplications > 0 && alertCell('#/applications', 'trash', 'warn', d.expiredApplications, 'dossier(s) refusé(s) à supprimer'),
     d.photosWithoutText > 0 && alertCell('#/media', 'photo', 'warn', d.photosWithoutText, `photo${d.photosWithoutText > 1 ? 's' : ''} sans description`),
   ].filter(Boolean);
@@ -95,7 +95,7 @@ export async function homeView({ me, can }) {
   const metric = (href, label, n) => h('a', { class: 'metric', href }, h('span', null, label), h('strong', null, n));
   const main = c && card('Votre site', 'Ce qui est présenté au public', null,
     h('div', { class: 'metrics' }, metric('#/r/members', 'Membres', c.members), metric('#/r/programmes', 'Programmes', c.programmes), metric('#/r/events', 'Événements passés', c.events), metric('#/r/partners', 'Partenaires', c.partners)),
-    d.applicationsByMonth && h('div', { class: 'chart-box' }, h('p', { class: 'chart-title' }, h('span', { class: 'chart-dot', 'aria-hidden': 'true' }), 'Demandes d’adhésion reçues, 6 derniers mois'), chart(d.applicationsByMonth)));
+    d.applicationsByMonth && h('div', { class: 'chart-box' }, h('p', { class: 'chart-title' }, h('span', { class: 'chart-dot', 'aria-hidden': 'true' }), 'Demandes d’adhésion reçues, 6 derniers mois'), d.applicationsByMonth.some((r) => r.n) ? chart(d.applicationsByMonth) : h('p', { class: 'muted' }, 'Aucune demande reçue sur cette période.')));
 
   const agenda = c && card('Agenda', 'Prochains événements annoncés', ['#/r/agenda/calendrier', 'Calendrier'],
     d.upcoming.length ? h('ul', { class: 'agenda-list' }, d.upcoming.map((e) => {

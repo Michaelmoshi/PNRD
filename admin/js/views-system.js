@@ -56,7 +56,7 @@ export async function backupsView() {
       pageHead('Sauvegardes', 'Une copie de la base de données et des photos ajoutées. Les vidéos sont copiées à part, dans le sous-dossier « videos ».', button, ['#/', 'Tableau de bord']),
       d.error ? h('div', { class: 'notice notice--error' }, `La dernière sauvegarde a échoué : ${d.error}`)
         : h('div', { class: `hero-status${last ? ' is-ok' : ''}` }, h('span', { class: 'hero-icon' }, icon(last ? 'check' : 'clock')),
-          h('div', null, h('h2', null, last ? `Dernière sauvegarde : ${fmtDate(last.created_at)}` : 'Aucune sauvegarde pour le moment'),
+          h('div', null, h('h2', null, last ? `Dernière sauvegarde : ${fmtDate(last.created_at)}` : 'Aucune sauvegarde pour le moment'),
             h('p', null, `Une sauvegarde automatique est faite chaque jour, tant que le serveur est allumé. Les ${d.keep.auto} dernières sont gardées.`))),
       d.items.length ? h('div', { class: 'card card--list' }, h('ul', { class: 'rows rows--flush' }, d.items.map((b) => h('li', { class: 'row row--static' },
         h('span', { class: 'row-body' }, h('strong', null, fmtDate(b.created_at)), h('span', null, `${b.kind === 'auto' ? 'Automatique' : 'Manuelle'} · ${size(b.size)}`)),
