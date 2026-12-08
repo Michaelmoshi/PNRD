@@ -10,8 +10,8 @@ import { usersView, rolesView } from './views-admin.js';
 import { auditView, backupsView, configView } from './views-system.js';
 import { publishView } from './views-publish.js';
 import { resourceView, settingsView, mediaView } from './views-content.js';
-import { textView, pageTextsView, textRows, blockTitles } from './views-text.js';
-import { HOME, PAGES_MENU, sectionById, sectionOfBlock } from './sections.js';
+import { textView, pageTextsView } from './views-text.js';
+import { PAGES_MENU, sectionById, sectionOfBlock, textHref } from './sections.js';
 import { createSearch } from './search.js';
 
 const app = document.getElementById('app');
@@ -19,28 +19,36 @@ let me = null;
 
 const can = (perm) => !!me && (me.permissions.includes('*') || me.permissions.includes(perm));
 
-// L'ordre des deux premiers groupes suit le site (admin/js/sections.js)
-const content = (s) => ({ ...s, perm: 'contenu.lire' });
+// Menu : peu de lignes, des sous-menus à ouvrir. « Le site » suit la page d'accueil de haut en bas (admin/js/sections.js).
+const content = (id, label) => ({ ...sectionById(id), perm: 'contenu.lire', ...(label && { label }) });
 const NAV = [
   { id: 'home', href: '#/', label: 'Tableau de bord', icon: 'grid' },
-  { group: 'Page d’accueil' },
-  ...HOME.map(content),
-  { group: 'Autres pages' },
-  ...PAGES_MENU.map(content),
+  { group: 'Le site' },
+  content('slides'),
+  { key: 'presentation', label: 'Présentation', icon: 'star', children: [content('apropos'), content('vision'), content('chiffres')] },
+  content('programmes'),
+  { key: 'evenements', label: 'Événements', icon: 'calendar', children: [content('agenda'), content('events')] },
+  content('contact'),
+  content('members'),
+  content('partners'),
+  { key: 'pages', label: 'Autres pages', icon: 'text', children: PAGES_MENU.map((s) => content(s.id)) },
   { group: 'Reçus' },
   { id: 'applications', href: '#/applications', label: 'Adhésions', icon: 'userPlus', perm: 'adhesions.lire', badge: true },
   { id: 'messages', href: '#/messages', label: 'Messages', icon: 'mail', perm: 'messages.lire', badge: true },
   { group: 'Gestion' },
   { id: 'publish', href: '#/publish', label: 'Publication', icon: 'publish', perm: 'contenu.lire', badge: true },
   { id: 'media', href: '#/media', label: 'Photos', icon: 'photo', perm: 'contenu.lire' },
-  { id: 'google', href: '#/settings/google', label: 'Présence sur Google', icon: 'search', perm: 'contenu.lire' },
-  { group: 'Administration' },
-  { id: 'users', href: '#/users', label: 'Utilisateurs', icon: 'users', perm: '*' },
-  { id: 'roles', href: '#/roles', label: 'Rôles & permissions', icon: 'shield', perm: '*' },
-  { id: 'audit', href: '#/audit', label: 'Historique', icon: 'clock', perm: '*' },
-  { id: 'backups', href: '#/backups', label: 'Sauvegardes', icon: 'download', perm: '*' },
-  { id: 'config', href: '#/config', label: 'Configuration', icon: 'lock', perm: '*' },
+  { key: 'reglages', label: 'Réglages', icon: 'gear', children: [
+    { id: 'google', href: '#/settings/google', label: 'Présence sur Google', perm: 'contenu.lire' },
+    { id: 'users', href: '#/users', label: 'Utilisateurs', perm: '*' },
+    { id: 'roles', href: '#/roles', label: 'Rôles & permissions', perm: '*' },
+    { id: 'audit', href: '#/audit', label: 'Historique', perm: '*' },
+    { id: 'backups', href: '#/backups', label: 'Sauvegardes', perm: '*' },
+    { id: 'config', href: '#/config', label: 'Configuration', perm: '*' },
+  ] },
 ];
+const LEAVES = NAV.flatMap((n) => n.children || [n]);
+const parentOf = (id) => NAV.find((n) => n.children?.some((c) => c.id === id));
 
 // Raccourcis de la barre du bas sur téléphone (le reste est dans « Menu »)
 const TABS = ['home', 'agenda', 'applications', 'media'];
@@ -103,18 +111,40 @@ const brand = () => h('a', { href: '#/', class: 'brand' }, h('img', { src: '/ass
 const initials = (n) => n.split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase()).slice(0, 2).join('');
 
 function navItem(item) {
-  return h('a', { href: item.href, class: 'nav-link', 'data-nav': item.id, title: item.label }, icon(item.icon), h('span', { class: 'nav-label' }, item.label),
+  return h('a', { href: item.href, class: 'nav-link', 'data-nav': item.id, title: item.label, onclick: () => setDrawerMenu(false) }, item.icon && icon(item.icon), h('span', { class: 'nav-label' }, item.label),
     item.badge && h('span', { class: 'nav-badge', 'data-badge': item.id, hidden: true }));
+}
+
+// Un seul sous-menu ouvert à la fois
+function openGroup(key) {
+  for (const group of document.querySelectorAll('.nav-parent')) {
+    const open = group.dataset.group === key;
+    group.querySelector('button').setAttribute('aria-expanded', String(open));
+    group.querySelector('.nav-sub').hidden = !open;
+  }
+}
+
+function navGroup(item, children) {
+  const sub = h('div', { class: 'nav-sub', id: `sub-${item.key}`, hidden: true }, children.map((c) => navItem({ ...c, icon: null })));   // sans icône : le trait suffit
+  const button = h('button', { type: 'button', class: 'nav-link', title: item.label, 'aria-expanded': 'false', 'aria-controls': sub.id, onclick: () => {
+    const reduced = document.body.classList.contains('is-collapsed') && matchMedia('(min-width: 901px)').matches;
+    if (reduced) document.querySelector('.collapse').click();                  // menu replié : on le déplie d'abord
+    openGroup(!reduced && button.getAttribute('aria-expanded') === 'true' ? null : item.key);
+    sub.scrollIntoView({ block: 'nearest' });
+  } }, icon(item.icon), h('span', { class: 'nav-label' }, item.label), icon('down', 'nav-chevron'));
+  return h('div', { class: 'nav-parent', 'data-group': item.key }, button, sub);
 }
 
 function sidebar() {
   const nav = h('nav', { 'aria-label': 'Navigation principale' });
+  const allowed = (n) => !n.perm || can(n.perm);
   let pending = null;
   for (const item of NAV) {
     if (item.group) { pending = item.group; continue; }
-    if (item.perm && !can(item.perm)) continue;
+    const children = item.children?.filter(allowed);
+    if (item.children ? !children.length : !allowed(item)) continue;
     if (pending) { nav.append(h('p', { class: 'nav-group' }, pending)); pending = null; }
-    nav.append(navItem(item));
+    nav.append(children ? navGroup(item, children) : navItem(item));
   }
   const collapse = h('button', { type: 'button', class: 'collapse', 'aria-pressed': String(localStorage.getItem('menu') === 'replie'), onclick: () => {
     const on = document.body.classList.toggle('is-collapsed');
@@ -161,7 +191,7 @@ function layout() {
       h('a', { class: 'btn btn--small btn--quiet', href: '/apercu/', target: '_blank', rel: 'noopener noreferrer' }, 'Voir l’aperçu'),
       can('publier') && h('a', { class: 'btn btn--small btn--accent', href: '#/publish' }, 'Publier')));
   const tabs = h('nav', { class: 'tabbar', 'aria-label': 'Raccourcis' },
-    NAV.filter((n) => TABS.includes(n.id) && (!n.perm || can(n.perm))).map((n) => h('a', { href: n.href, class: 'tab-link', 'data-nav': n.id },
+    LEAVES.filter((n) => TABS.includes(n.id) && (!n.perm || can(n.perm))).map((n) => h('a', { href: n.href, class: 'tab-link', 'data-nav': n.id },
       icon(n.icon), h('span', null, TAB_LABEL[n.id]), n.badge && h('span', { class: 'nav-badge', 'data-badge': n.id, hidden: true }))),
     h('button', { type: 'button', class: 'tab-link', 'data-open-menu': true, 'aria-expanded': 'false', onclick: () => setDrawerMenu(true) }, icon('menu'), h('span', null, 'Menu')));
   document.body.classList.toggle('is-collapsed', localStorage.getItem('menu') === 'replie');
@@ -262,11 +292,16 @@ async function route() {
     a.classList.toggle('is-current', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
-  document.querySelector('.side .nav-link.is-current')?.scrollIntoView({ block: 'nearest' });   // l'entrée ouverte reste visible dans le menu
+  const parent = parentOf(current);
+  openGroup(parent?.key);                                                       // le sous-menu de la page affichée est ouvert
+  for (const g of document.querySelectorAll('.nav-parent')) g.classList.toggle('has-current', g.dataset.group === parent?.key);
+  document.querySelector('.side a.nav-link.is-current')?.scrollIntoView({ block: 'nearest' });   // l'entrée ouverte reste visible dans le menu
   const loading = setTimeout(() => clear(main).append(h('div', { class: 'loading', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Chargement…')), 150);
   try {
     const node = found ? await found[2](found[0], { me, can, logout, reload: show }) : h('p', null, 'Cette page n’existe pas.');
-    await addSectionTexts(node, current);
+    addSectionTexts(node, current);
+    // le fil d'Ariane reprend le sous-menu : Tableau de bord > Événements > Agenda
+    if (parent) node.querySelector?.('.crumbs a[href="#/"]')?.after(icon('right'), h('span', { class: 'crumb-group' }, parent.label));
     if (location.hash.replace(/^#\/?/, '').split('?')[0] !== hash) return;          // on a change de page entre-temps
     setBackground(false);
     clear(main).append(node);
@@ -283,14 +318,14 @@ async function route() {
   refreshStatus();
 }
 
-// Écrans de liste et de réglages : les textes de la section sont réunis ici, sous le titre
-async function addSectionTexts(node, id) {
+// Écrans de liste et de réglages : les textes de la section sont à portée de main, sous le titre
+function addSectionTexts(node, id) {
   const section = sectionById(id);
   const head = node.querySelector?.('.page-head');
   if (!section?.blocks.length || !head || !/^#\/(r|settings)\//.test(section.href)) return;
-  head.after(h('section', { class: 'card widget section-texts' },
-    h('header', { class: 'widget-head' }, h('div', null, h('h2', null, 'Textes affichés sur le site'))),
-    textRows(section, await blockTitles())));
+  head.after(h('div', { class: 'section-texts', role: 'group', 'aria-label': 'Textes de cette section sur le site' },
+    h('p', null, 'Textes sur le site'),
+    section.blocks.map(([page, key, label]) => h('a', { class: 'text-chip', href: textHref(page, key) }, icon('pencil'), label))));
 }
 
 // Panneau latéral ouvert : le reste de la console n'est plus actif

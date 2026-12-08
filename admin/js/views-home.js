@@ -52,7 +52,8 @@ export async function homeView({ me, can }) {
       return h('li', null, h('a', { href: `#/r/agenda/${e.id}` },
         h('span', { class: 'date-box', 'aria-hidden': 'true' }, h('small', null, when.toLocaleDateString('fr-FR', { month: 'short' })), h('strong', null, when.getDate())),
         h('span', { class: 'agenda-body' }, h('strong', null, e.title), h('small', null, fmtDate(when))), h('span', { class: 'pill' }, inDays(e.starts_at))));
-    })) : none('Aucun événement à venir.'));
+    })) : h('div', { class: 'widget-empty' }, h('p', null, 'Aucun événement à venir.'),
+      can('contenu.ecrire') && h('a', { class: 'btn btn--small', href: '#/r/agenda/new' }, icon('plus'), 'Annoncer un événement')));
 
   const inbox = d.recentApplications && card('Boîte de réception', 'Dernières demandes d’adhésion', ['#/applications', 'Ouvrir'],
     d.recentApplications.length ? h('ul', { class: 'feed' }, d.recentApplications.map((r) => h('li', null, h('a', { href: `#/applications/${r.id}` },

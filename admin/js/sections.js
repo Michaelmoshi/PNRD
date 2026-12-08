@@ -26,7 +26,7 @@ export const PAGES_MENU = [
       ['a-propos', 'valeurs', 'Nos valeurs'], ['a-propos', 'embleme', 'Notre emblème'], ['a-propos', 'organisation', 'Organisation'], ['a-propos', 'adhesion', 'Appel à nous rejoindre']] },
   { id: 'adhesion-page', label: 'Page Adhésion', icon: 'userPlus', href: '#/page/adhesion-page', intro: 'La page où l’on demande à rejoindre le parti.',
     blocks: [['adhesion', 'hero', 'Titre en haut de la page'], ['adhesion', 'aside', 'Pourquoi nous rejoindre']] },
-  { id: 'legal', label: 'Mentions et confidentialité', icon: 'shield', href: '#/page/legal', intro: 'Les deux pages d’informations légales.',
+  { id: 'legal', label: 'Pages légales', icon: 'shield', href: '#/page/legal', intro: 'Les mentions légales et la politique de confidentialité.',
     blocks: [['mentions-legales', 'hero', 'Mentions légales : titre'], ['mentions-legales', 'main', 'Mentions légales : texte'],
       ['confidentialite', 'hero', 'Confidentialité : titre'], ['confidentialite', 'main', 'Confidentialité : texte']] },
 ];
