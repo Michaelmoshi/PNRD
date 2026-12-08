@@ -14,9 +14,8 @@ const none = (text) => h('p', { class: 'widget-empty' }, text);
 const alertCell = (href, name, tone, n, text) => h('a', { class: 'alert', href },
   h('span', { class: `alert-icon alert-icon--${tone}` }, icon(name)), h('span', null, h('strong', { class: typeof n === 'string' ? 'is-text' : false }, n), h('small', null, text)));
 
-// Histogramme par mois, une ou deux séries (SVG : les hauteurs sont des attributs, pas du style).
-// before : les valeurs affichées juste avant ; seules les barres qui changent bougent.
-function chart(series, before) {
+// Histogramme par mois, une ou deux séries (SVG : les hauteurs sont des attributs, pas du style)
+function chart(series) {
   const NS = 'http://www.w3.org/2000/svg';
   const el = (tag, attrs, text) => {
     const n = document.createElementNS(NS, tag);
@@ -45,10 +44,6 @@ function chart(series, before) {
       const bar = el('rect', { x, width, y: y(n), height: y(0) - y(n), rx: 4, class: `chart-bar chart-bar--${s.tone}` });
       bar.append(el('title', {}, `${s.name}, ${label(month)} : ${n}`));
       svg.append(bar, el('text', { x: x + width / 2, y: y(n) - 5, 'text-anchor': 'middle', class: 'chart-value' }, n));
-      const old = before?.find((b) => b.name === s.name)?.rows.find((r) => r.month === month)?.n || 0;
-      if (old !== n && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        bar.animate([{ transform: `scaleY(${old / n})` }, { transform: 'scaleY(1)' }], { duration: 450, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
-      }
     });
     svg.append(el('text', { x: middle, y: H - 6, 'text-anchor': 'middle' }, label(month)));
   });
@@ -66,27 +61,8 @@ const inDays = (iso) => {
 
 const TYPES = { agenda: 'Agenda', events: 'Événement passé', programmes: 'Programme', slides: 'Slide', members: 'Équipe', partners: 'Partenaire' };
 
-// Le tableau de bord se met à jour tout seul tant qu'il est affiché
-export async function homeView(ctx) {
-  let data = await get('/dashboard');
-  const root = h('div', { class: 'home' }, draw(ctx, data));
-  let shown = false;
-  const timer = setInterval(async () => {
-    if (!root.isConnected) { if (shown) clearInterval(timer); return; }
-    shown = true;
-    if (document.hidden || root.contains(document.activeElement)) return;       // on ne déplace rien sous les doigts
-    let next;
-    try { next = await get('/dashboard'); } catch { return; }
-    if (JSON.stringify(next) === JSON.stringify(data)) return;
-    const previous = data;
-    data = next;
-    root.replaceChildren(...draw(ctx, data, previous));
-    window.dispatchEvent(new Event('content-changed'));                        // pastilles du menu et cloche
-  }, data.demo ? 3000 : 20000);
-  return root;
-}
-
-function draw({ me, can }, d, previous) {
+export async function homeView({ me, can }) {
+  const d = await get('/dashboard');
   const fresh = d.applications?.recue || 0;
   const waiting = d.messagesToHandle || 0;
   const pending = !!d.publication && !d.publication.upToDate;
@@ -111,10 +87,9 @@ function draw({ me, can }, d, previous) {
         : can('contenu.ecrire') && h('a', { class: 'btn btn--accent', href: '#/r/agenda/new' }, icon('plus'), 'Annoncer un événement')));
   head.firstChild.prepend(h('p', { class: 'overline' }, 'Administration'));
   head.firstChild.append(h('p', { class: 'today' }, `${today[0].toUpperCase()}${today.slice(1)}`));
-  const parts = [head];
-  if (d.demo) parts.push(h('p', { class: 'notice' }, 'Démonstration : données inventées, une nouvelle demande arrive toutes les 6 secondes. Vos vraies données ne sont pas touchées.'));
+  const root = h('div', { class: 'home' }, head);
 
-  if (alerts.length) parts.push(h('div', { class: 'card alerts' }, alerts));
+  if (alerts.length) root.append(h('div', { class: 'card alerts' }, alerts));
 
   // Rythme : les chiffres du site, puis ce que le parti a reçu mois par mois
   const metric = (href, label, n) => h('a', { class: 'metric', href }, h('span', null, label), h('strong', null, n));
@@ -129,8 +104,7 @@ function draw({ me, can }, d, previous) {
       metric('#/r/partners', 'Partenaires affichés', d.content.partners), d.applications && metric('#/applications', 'Demandes d’adhésion', received)),
     series.length > 0 && h('div', { class: 'chart-box' },
       h('p', { class: 'chart-legend' }, series.map((x) => h('span', null, h('i', { class: `chart-dot chart-dot--${x.tone}`, 'aria-hidden': 'true' }), x.name, ' ', h('strong', null, sum(x.rows))))),
-      chart(series, previous && [
-        { name: 'Adhésions', rows: previous.applicationsByMonth || [] }, { name: 'Messages', rows: previous.messagesByMonth || [] }])));
+      chart(series)));
 
   const agenda = d.upcoming && card('Agenda', 'Prochains événements publiés', ['#/r/agenda', 'Calendrier'],
     d.upcoming.length ? h('ul', { class: 'agenda-list' }, d.upcoming.map((e) => {
@@ -141,7 +115,7 @@ function draw({ me, can }, d, previous) {
     })) : h('div', { class: 'widget-empty widget-empty--center' }, h('p', null, 'Aucun événement publié à venir.'),
       can('contenu.ecrire') && h('a', { class: 'btn btn--small', href: '#/r/agenda/new' }, icon('plus'), 'Annoncer un événement')));
 
-  if (rhythm || agenda) parts.push(h('div', { class: 'columns columns--wide' }, rhythm, agenda));
+  if (rhythm || agenda) root.append(h('div', { class: 'columns columns--wide' }, rhythm, agenda));
 
   const inbox = d.recentApplications && card('Boîte de réception', 'Dernières demandes d’adhésion', ['#/applications', 'Ouvrir'],
     d.recentApplications.length ? h('ul', { class: 'feed' }, d.recentApplications.map((r) => h('li', null, h('a', { href: `#/applications/${r.id}` },
@@ -158,6 +132,6 @@ function draw({ me, can }, d, previous) {
       h('span', null, h('strong', null, r.user_name || (r.action === 'connexion_echec' ? 'Un visiteur' : 'Un compte supprimé')), ` ${ACTIONS[r.action] || r.action} ${ENTITIES[r.entity] ?? r.entity}`), h('time', null, ago(r.created_at))))));
 
   const widgets = [inbox, waitingRoom, activity].filter(Boolean);
-  if (widgets.length) parts.push(h('div', { class: 'columns' }, widgets));
-  return parts;
+  if (widgets.length) root.append(h('div', { class: 'columns' }, widgets));
+  return root;
 }
