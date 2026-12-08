@@ -277,9 +277,25 @@ admin.get('/dashboard', auth.require(), wrap(async (req, res) => {
   }
   if (auth.can(req.user, 'messages.lire')) out.messagesToHandle = (await q('SELECT count(*)::int AS n FROM contact_messages WHERE NOT handled'))[0].n;
   if (auth.can(req.user, 'contenu.lire')) {
+    out.content = (await q(`SELECT (SELECT count(*) FROM programmes WHERE published)::int AS programmes,
+      (SELECT count(*) FROM members WHERE published)::int AS members, (SELECT count(*) FROM partners WHERE published)::int AS partners`))[0];
+    // brouillons de l'agenda et elements masques : ce qui attend avant d'apparaitre sur le site
+    out.drafts = await q(`SELECT type, id, title, scheduled FROM (
+        SELECT 1 AS rang, 'agenda' AS type, id, title, publish_at IS NOT NULL AS scheduled FROM agenda WHERE NOT published
+        UNION ALL SELECT 2, 'events', id, title, false FROM events WHERE NOT published
+        UNION ALL SELECT 3, 'programmes', id, title, false FROM programmes WHERE NOT published
+        UNION ALL SELECT 4, 'slides', id, title, false FROM slides WHERE NOT published
+        UNION ALL SELECT 5, 'members', id, full_name, false FROM members WHERE NOT published
+        UNION ALL SELECT 6, 'partners', id, name, false FROM partners WHERE NOT published) d ORDER BY rang, id DESC`);
     out.upcoming = await q(`SELECT id, title, starts_at FROM agenda WHERE published AND starts_at >= ${NOW} ORDER BY starts_at LIMIT 4`);
     out.photosWithoutText = (await q("SELECT count(*)::int AS n FROM media WHERE alt = ''"))[0].n;
   }
+  // recus par mois, six derniers mois : chaque serie seulement si le compte a le droit de la voir
+  const months = async (table) => (await q(`SELECT to_char(m, 'YYYY-MM') AS month, count(t.id)::int AS n
+    FROM generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), interval '1 month') m
+    LEFT JOIN ${table} t ON date_trunc('month', t.created_at) = m GROUP BY m ORDER BY m`));
+  if (auth.can(req.user, 'adhesions.lire')) out.applicationsByMonth = await months('applications');
+  if (auth.can(req.user, 'messages.lire')) out.messagesByMonth = await months('contact_messages');
   if (auth.can(req.user, 'contenu.lire')) out.publication = await publish.status();
   if (auth.can(req.user, '*')) {
     out.recentActivity = await q(`SELECT a.action, a.entity, a.created_at, u.full_name AS user_name FROM audit_log a
