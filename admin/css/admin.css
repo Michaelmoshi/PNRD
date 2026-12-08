@@ -3,8 +3,10 @@
    Couleurs du parti : bleu pour la structure, or pour l'action principale, vert pour « visible sur le site ».
    Ordinateur d'abord, puis surcharges mobiles explicites en bas de fichier. */
 
-@font-face { font-family: 'Montserrat'; font-weight: 400; font-display: swap; src: url('../fonts/montserrat-latin-400-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Montserrat'; font-weight: 500; font-display: swap; src: url('../fonts/montserrat-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 400; font-display: swap; src: url('../fonts/inter-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 500; font-display: swap; src: url('../fonts/inter-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 600; font-display: swap; src: url('../fonts/inter-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 700; font-display: swap; src: url('../fonts/inter-latin-700-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Montserrat'; font-weight: 600; font-display: swap; src: url('../fonts/montserrat-latin-600-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Montserrat'; font-weight: 700; font-display: swap; src: url('../fonts/montserrat-latin-700-normal.woff2') format('woff2'); }
 
@@ -33,7 +35,8 @@
   --radius-sm: 8px;
   --shadow-pop: 0 12px 32px rgba(10, 35, 65, .16), 0 2px 6px rgba(10, 35, 65, .08);
   --ease-out: cubic-bezier(.23, 1, .32, 1);
-  --font: 'Montserrat', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;   /* texte, formulaires, listes */
+  --font-title: 'Montserrat', var(--font);                                      /* titres et nom du parti */
   --side-w: 256px;
   --top-h: 64px;
   --tabbar: 62px;
@@ -44,6 +47,7 @@
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; font-family: var(--font); font-size: .9375rem; line-height: 1.5; color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
 body.has-panel, body.menu-open { overflow: hidden; }
+h1, h2, .brand strong, .login-logo strong { font-family: var(--font-title); }
 h1, h2 { line-height: 1.25; letter-spacing: -.015em; text-wrap: balance; }
 h1 { margin: 0; font-size: 1.5rem; font-weight: 700; }
 h2 { margin: 1.75rem 0 .75rem; font-size: 1rem; font-weight: 600; }
@@ -599,7 +603,7 @@ a.row-action { text-decoration: none; }
   .menu-btn { display: grid; }
   .top-icon { width: 44px; height: 44px; }
   .search-global { flex: 1; width: auto; min-width: 0; gap: .35rem; padding: 0 .5rem; }
-  .search-global input[type='search'] { height: 44px; font-size: 1rem; text-overflow: ellipsis; letter-spacing: -.01em; }
+  .search-global input[type='search'] { height: 44px; font-size: 1rem; text-overflow: ellipsis; }
   .search-global kbd { display: none; }
   .results { position: fixed; top: var(--top-h); left: .6rem; right: .6rem; }
   .results a { min-height: 48px; }

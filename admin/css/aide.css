@@ -1,11 +1,13 @@
 /* Mode d'emploi : lisible sur telephone, imprimable sur deux ou trois pages */
-@font-face { font-family: 'Montserrat'; font-weight: 400; font-display: swap; src: url('../fonts/montserrat-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 400; font-display: swap; src: url('../fonts/inter-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 700; font-display: swap; src: url('../fonts/inter-latin-700-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Montserrat'; font-weight: 700; font-display: swap; src: url('../fonts/montserrat-latin-700-normal.woff2') format('woff2'); }
 
-body { margin: 0; font-family: 'Montserrat', system-ui, 'Segoe UI', Arial, sans-serif; font-size: 1.0625rem; line-height: 1.55; color: #1b2a3a; background: #f4f7fa; }
+body { margin: 0; font-family: 'Inter', system-ui, 'Segoe UI', Arial, sans-serif; font-size: 1.0625rem; line-height: 1.55; color: #1b2a3a; background: #f4f7fa; }
 main { max-width: 720px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
 header { display: flex; align-items: center; gap: 1rem; padding-bottom: 1rem; border-bottom: 4px solid #ffcc00; }
 header img { border-radius: 10px; }
+h1, h2 { font-family: 'Montserrat', 'Inter', sans-serif; }
 h1 { margin: 0; color: #003f78; font-size: 1.6rem; line-height: 1.2; }
 header p { margin: 0; color: #5b6b7f; }
 section { margin-top: 1rem; padding: 1rem 1.25rem; background: #fff; border: 1px solid #e3e9f0; border-radius: 12px; break-inside: avoid; }
@@ -18,7 +20,7 @@ p { margin: .4rem 0; }
 .warning { padding: .6rem .8rem; border-radius: 8px; background: #fdecea; color: #8a1c15; }
 
 @media print {
-  body { font-size: 10.5pt; background: #fff; }
+  body { font-size: 11pt; background: #fff; }
   main { max-width: none; padding: 0; }
   section { margin-top: .6rem; padding: .6rem .9rem; }
 }
