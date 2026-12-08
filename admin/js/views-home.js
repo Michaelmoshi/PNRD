@@ -36,6 +36,8 @@ function chart(series, before) {
     svg.append(el('line', { x1: left, x2: W, y1: y(i * step), y2: y(i * step), class: 'chart-grid' }), el('text', { x: 0, y: y(i * step) + 4 }, i * step));
   }
   const slot = (W - left) / months.length, width = 24, gap = 4;
+  // une bande par mois, allumée sous le pointeur
+  months.forEach((_m, i) => svg.append(el('rect', { x: left + slot * i + 4, width: slot - 8, y: top - 12, height: y(0) - top + 12, rx: 6, class: 'chart-band' })));
   months.forEach((month, i) => {
     const middle = left + slot * i + slot / 2;
     series.forEach((s, k) => {
@@ -43,7 +45,6 @@ function chart(series, before) {
       if (!n) return;
       const x = middle - (series.length * width + (series.length - 1) * gap) / 2 + k * (width + gap);
       const bar = el('rect', { x, width, y: y(n), height: y(0) - y(n), rx: 4, class: `chart-bar chart-bar--${s.tone}` });
-      bar.append(el('title', {}, `${s.name}, ${label(month)} : ${n}`));
       const value = el('text', { x: x + width / 2, y: y(n) - 5, 'text-anchor': 'middle', class: 'chart-value' }, n);
       svg.append(bar, value);
       const old = before ? before[k].rows[i].n : 0;
@@ -67,13 +68,48 @@ function chartBox(series) {
   const example = series.every((s) => !sum(s.rows));
   const START = [[2, 3, 6, 4, 9, 1], [1, 2, 3, 2, 5, 0]];
   const sample = (month) => series.map((s) => ({ ...s, rows: s.rows.map((r, i) => ({ month: r.month, n: START[s.tone === 'a' ? 0 : 1][i] + (i === 5 ? month[s.tone] : 0) })) }));
+  const dot = (x) => h('i', { class: `chart-dot chart-dot--${x.tone}`, 'aria-hidden': 'true' });
+
+  // Indicateur : au survol (ou au doigt, ou avec les flèches du clavier), le détail du mois
+  const MONTHS = series[0].rows.length;
+  let data = series;
+  let active = null;
+  const tip = h('div', { class: 'chart-tip', hidden: true, role: example ? false : 'status' });
+  const paint = () => {
+    plot.querySelectorAll('.chart-band').forEach((band, i) => band.classList.toggle('is-active', i === active));
+    tip.hidden = active == null;
+    if (active == null) return;
+    const month = new Date(`${data[0].rows[active].month}-15`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    tip.className = `chart-tip chart-tip--${active}`;
+    tip.replaceChildren(h('strong', null, month[0].toUpperCase() + month.slice(1)),
+      ...data.map((x) => h('p', null, dot(x), h('span', null, x.name), h('b', null, x.rows[active].n))));
+  };
+  const point = (i) => { active = i == null ? null : Math.min(MONTHS - 1, Math.max(0, i)); paint(); };
+  const under = (e) => {                                          // colonne sous le pointeur (le dessin fait 600 de large, marge de 30)
+    const r = plot.getBoundingClientRect();
+    point(Math.floor((((e.clientX - r.left) / r.width) * 600 - 30) / (570 / MONTHS)));
+  };
+  const plot = h('div', { class: 'chart-plot', tabindex: '0', 'aria-label': 'Détail par mois : utilisez les flèches gauche et droite',
+    onpointermove: under, onpointerdown: under,
+    onpointerleave: (e) => { if (e.pointerType === 'mouse') point(null); },
+    onblur: () => point(null),
+    onkeydown: (e) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (step) { e.preventDefault(); point(active == null ? MONTHS - 1 : active + step); }
+      if (e.key === 'Escape') point(null);
+    } }, tip);
+
   const box = h('div', { class: 'chart-box' });
-  const show = (data, before) => box.replaceChildren(...[
-    h('p', { class: 'chart-legend' }, data.map((x) => h('span', null, h('i', { class: `chart-dot chart-dot--${x.tone}`, 'aria-hidden': 'true' }), x.name, ' ', h('strong', null, sum(x.rows)))),
-      example && h('span', { class: 'pill pill--warn' }, 'Exemple')),
-    chart(data, before),
-    example && h('p', { class: 'chart-note' }, 'Chiffres inventés pour montrer le graphique. Les vrais apparaîtront à la première demande ou au premier message.'),
-  ].filter(Boolean));
+  const legend = h('p', { class: 'chart-legend' });
+  const show = (next, before) => {
+    data = next;
+    legend.replaceChildren(...[...data.map((x) => h('span', null, dot(x), x.name, ' ', h('strong', null, sum(x.rows)))),
+      example && h('span', { class: 'pill pill--warn' }, 'Exemple')].filter(Boolean));
+    plot.querySelector('svg')?.remove();
+    plot.prepend(chart(data, before));
+    paint();
+  };
+  box.append(...[legend, plot, example && h('p', { class: 'chart-note' }, 'Chiffres inventés pour montrer le graphique. Les vrais apparaîtront à la première demande ou au premier message.')].filter(Boolean));
   if (!example) { show(series); return box; }
 
   const extra = { a: 0, b: 0 };                                   // ce qui « arrive » pendant le mois en cours

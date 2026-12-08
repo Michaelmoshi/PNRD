@@ -252,6 +252,22 @@ button, input, select, textarea { font-family: inherit; }
 .chart-bar--a { fill: var(--navy); }
 .chart-bar--b { fill: #d99a00; }
 .chart-value { fill: var(--ink); font-weight: 600; }
+.chart-plot { position: relative; cursor: crosshair; border-radius: var(--radius-sm); touch-action: pan-y; }
+.chart-band { fill: transparent; transition: fill 120ms ease; }
+.chart-band.is-active { fill: var(--navy-soft); }
+.chart-tip { position: absolute; top: 4px; z-index: 2; min-width: 150px; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: 0 8px 24px rgba(10, 47, 85, .14); font-size: .8125rem; white-space: nowrap; pointer-events: none; transform: translateX(36px); transition: left 140ms var(--ease-out), transform 140ms var(--ease-out); }
+.chart-tip[hidden] { display: none; }
+.chart-tip strong { display: block; margin-bottom: .25rem; }
+.chart-tip p { display: flex; align-items: center; gap: .45rem; margin: .15rem 0 0; color: var(--muted); }
+.chart-tip b { margin-left: auto; padding-left: 1rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* centre de chaque colonne ; à droite de la colonne pour les trois premiers mois, à gauche ensuite */
+.chart-tip--0 { left: 12.92%; }
+.chart-tip--1 { left: 28.75%; }
+.chart-tip--2 { left: 44.58%; }
+.chart-tip--3 { left: 60.42%; }
+.chart-tip--4 { left: 76.25%; }
+.chart-tip--5 { left: 92.08%; }
+.chart-tip--3, .chart-tip--4, .chart-tip--5 { transform: translateX(calc(-100% - 36px)); }
 .chart-note { margin: .75rem 0 0; color: var(--muted); font-size: .8125rem; }
 
 .agenda-list a, .feed a { display: flex; align-items: center; gap: .8rem; padding: .75rem 1.25rem; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; }
@@ -686,6 +702,8 @@ a.row-action { text-decoration: none; }
   .metric:nth-child(-n + 2) { border-bottom: 1px solid var(--line); }
   .chart-box { padding: .85rem; }
   .chart { font-size: 21px; }
+  .chart-tip { top: -4px; min-width: 128px; padding: .45rem .6rem; font-size: .75rem; transform: translateX(20px); }
+  .chart-tip--3, .chart-tip--4, .chart-tip--5 { transform: translateX(calc(-100% - 20px)); }
 
   .search { max-width: none; flex-basis: 100%; }
   .toolbar select { width: 100%; }
