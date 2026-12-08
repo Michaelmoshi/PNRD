@@ -22,10 +22,10 @@
   --gold-soft: #fdf8e6;
   --gold-line: #f0e3b4;
   --gold-ink: #6b5000;
-  --green: #3d7a1e;          /* texte : contraste suffisant sur fond clair */
-  --green-fill: #5b9f33;     /* interrupteurs et repères */
-  --green-soft: #eff8e8;
-  --green-line: #d5ebc5;
+  --green: #41801f;          /* texte : contraste suffisant sur fond clair */
+  --green-fill: #7cc750;     /* interrupteurs et repères */
+  --green-soft: #f3fbee;
+  --green-line: #dbf0cc;
   --red: #b3261e;
   --red-soft: #fdecea;
   --ink: #1b2a3a;
