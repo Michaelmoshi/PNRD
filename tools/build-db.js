@@ -9,6 +9,7 @@ const path = require('path');
 const { connect } = require('../db/lib');
 const { REGIONS, token, pageKey } = require('../db/regions');
 const { esc, rebase, archiveHtml, PAGES, read } = require('./build');
+const { NOW } = require('./horloge');
 
 const root = path.join(__dirname, '..');
 
@@ -42,7 +43,7 @@ async function load(db) {
                        WHERE s.published ORDER BY s.position, s.id`);
   d.events = await q(`SELECT e.id, e.event_date AS date, e.title, e.description, e.report, e.video_mp4, e.video_webm, COALESCE(m.path, '') AS poster
                         FROM events e LEFT JOIN media m ON m.id = e.poster_id WHERE e.published ORDER BY e.id`);
-  d.agenda = await q('SELECT * FROM agenda WHERE published ORDER BY starts_at, id');
+  d.agenda = await q(`SELECT * FROM agenda WHERE published AND starts_at::date >= (${NOW})::date ORDER BY starts_at, id`);   // les jours passes quittent le site
   d.programmes = await q(`SELECT p.*, m.path AS image, m.alt AS image_alt FROM programmes p LEFT JOIN media m ON m.id = p.image_id
                            WHERE p.published ORDER BY p.position, p.id`);
   d.categories = (await q('SELECT * FROM member_categories ORDER BY position, id'))
@@ -117,7 +118,9 @@ const programmesTeaser = (ps) => ps.map((p, i) => `      <article class="program
         </div>
       </article>`).join('\n');
 
-const agendaHtml = (items) => items.map((a) => {
+const PIN = '<svg class="hero-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" /></svg>';
+
+const agendaHtml = (items) => (!items.length ? '        <p class="events-empty">Aucun événement annoncé pour le moment. Revenez bientôt.</p>' : items.map((a) => {
   const [day, time] = a.starts_at.split(/[ T]/);
   const [, m, dd] = day.split('-');
   return `        <article class="event-card">
@@ -125,11 +128,11 @@ const agendaHtml = (items) => items.map((a) => {
           <div class="event-info">
             <h3>${esc(a.title)}</h3>
             <p>${esc(a.description)}</p>
-            <span class="event-time">${CLOCK}${time.slice(0, 2)}h${time.slice(3, 5)}</span>
+            <span class="event-time">${CLOCK}${time.slice(0, 2)}h${time.slice(3, 5)}</span>${a.location ? `\n            <span class="event-time event-place">${PIN}${esc(a.location)}</span>` : ''}
           </div>
           <span class="event-badge">À venir</span>
         </article>`;
-}).join('\n');
+}).join('\n'));
 
 const leadershipHtml = (members) => members.filter((m) => m.featured).map((m) => `      <div class="leadership-item">
         <img loading="lazy" decoding="async" src="${esc(m.photo || 'assets/images/team/avatar.svg')}" alt="${esc(titleCase(m.full_name))}" class="leadership-photo" />

@@ -177,6 +177,72 @@ test('dates : renvoyees telles quelles, sans decalage de fuseau', async () => {
   assert.equal((await c('DELETE', `${A}/agenda/${made.body.id}`)).status, 204);
 });
 
+test('agenda : brouillon, programmation et mise en ligne de l’agenda seul', async () => {
+  app.locals.resetRateLimits();
+  const agenda = require('./agenda');
+  const c = client();
+  await c('POST', `${A}/auth/login`, { email: EDIT, password: PW });
+  const home = async () => (await fetch(`${base}/`)).text();
+  const ids = [];
+  const maxBefore = (await db.query('SELECT coalesce(max(id), 0) AS m FROM publications')).rows[0].m;
+  const add = async (data) => {
+    const r = await c('POST', `${A}/agenda`, { starts_at: '2031-03-04T10:00', ...data });
+    if (r.body?.id) ids.push(r.body.id);
+    return r;
+  };
+  try {
+    assert.equal((await c('POST', `${A}/publish`, { note: 'avant agenda' })).status, 201 );
+    const history = (await c('GET', `${A}/publish/history`)).body.length;
+
+    // une autre modification en attente : elle ne doit PAS partir avec l'agenda
+    await db.query("INSERT INTO programmes (slug, position, title, body) VALUES ('test-prive', 99, 'Programme-pas-encore-publie', 'x')");
+
+    const draft = await add({ title: 'Reunion-brouillon', published: false });
+    assert.equal(draft.status, 201);
+    assert.equal(draft.body.online, undefined);
+
+    const now = await add({ title: 'Meeting-immediat', location: 'Stade-des-Martyrs', published: true });
+    assert.equal(now.body.online, 'ok');
+    let page = await home();
+    assert.match(page, /Meeting-immediat/);
+    assert.match(page, /Stade-des-Martyrs/);
+    assert.doesNotMatch(page, /Reunion-brouillon|Programme-pas-encore-publie/);
+    assert.equal((await c('GET', `${A}/publish/history`)).body.length, history);    // pas de version en plus
+    assert.equal((await db.query("SELECT to_regclass('pg_temp.agenda') AS t")).rows[0].t, null);
+
+    // programmation : refusee dans le passe, invisible avant l'heure, en ligne ensuite
+    assert.equal((await add({ title: 'x', publish_at: '2000-01-01T08:00' })).status, 400);
+    const later = await add({ title: 'Assemblee-programmee', publish_at: '2031-01-01T08:00' });
+    assert.equal(later.body.published, false);
+    assert.equal(await agenda.tick(), 0);
+    assert.doesNotMatch(await home(), /Assemblee-programmee/);
+    await db.query("UPDATE agenda SET publish_at = '2000-01-01 08:00' WHERE id = $1", [later.body.id]);    // l'heure arrive
+    assert.equal(await agenda.tick(), 1);
+    assert.match(await home(), /Assemblee-programmee/);
+
+    // un evenement passe ne reste pas sur le site
+    const old = await add({ title: 'Evenement-ancien', starts_at: '2001-01-01T10:00', published: true });
+    assert.equal(old.status, 201);
+    assert.doesNotMatch(await home(), /Evenement-ancien/);
+
+    // repasser en brouillon le retire
+    assert.equal((await c('PATCH', `${A}/agenda/${now.body.id}`, { published: false })).body.online, 'ok');
+    assert.doesNotMatch(await home(), /Meeting-immediat/);
+
+    // sans le droit de publier : brouillon seulement
+    await db.query("UPDATE roles SET permissions = ARRAY['contenu.lire','contenu.ecrire'] WHERE code = 'test-contenu'");
+    assert.equal((await add({ title: 'y', published: true })).status, 403);
+    assert.equal((await add({ title: 'y', publish_at: '2031-01-01T08:00' })).status, 403);
+    assert.equal((await add({ title: 'Brouillon-sans-droit' })).body.published, false);
+    assert.equal((await c('DELETE', `${A}/agenda/${later.body.id}`)).status, 403);
+  } finally {
+    await db.query("UPDATE roles SET permissions = ARRAY['contenu.lire','contenu.ecrire','medias.ecrire','publier'] WHERE code = 'test-contenu'");
+    await db.query('DELETE FROM agenda WHERE id = ANY($1)', [ids]);
+    await db.query("DELETE FROM programmes WHERE slug = 'test-prive'");
+    await db.query('DELETE FROM publications WHERE id > $1', [maxBefore]);
+  }
+});
+
 test('formulaire public : CORS pour le site autorise seulement, champ piege ignore', async () => {
   const site = 'http://localhost:8080';
   const ok = await fetch(`${base}/api/v1/public/adhesion`, { method: 'OPTIONS', headers: { Origin: site, 'Access-Control-Request-Method': 'POST' } });

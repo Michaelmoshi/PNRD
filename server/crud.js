@@ -2,6 +2,7 @@
 const express = require('express');
 const db = require('./db');
 const auth = require('./auth');
+const agenda = require('./agenda');
 
 // identifiant d'un programme dans l'adresse (#education) : deduit du titre, l'utilisateur n'a pas a le saisir
 async function programmeSlug(data, creating) {
@@ -21,7 +22,7 @@ const RESOURCES = {
   programmes: { table: 'programmes', prepare: programmeSlug, cols: { slug: 's', position: 'int', title: 's', summary: 's', body: 's', image_id: 'int?', published: 'bool' }, required: ['title'], order: 'position, id' },
   events: { table: 'events', cols: { event_date: 'date', title: 's', description: 's', report: 'arr', poster_id: 'int?', video_mp4: 's', video_webm: 's', published: 'bool' }, required: ['event_date', 'title'], order: 'event_date DESC, id' },
   'member-categories': { table: 'member_categories', cols: { position: 'int', title: 's', intro: 's' }, required: ['title'], order: 'position, id' },
-  agenda: { table: 'agenda', cols: { starts_at: 'datetime', title: 's', description: 's', published: 'bool' }, required: ['starts_at', 'title'], order: 'starts_at, id' },
+  agenda: { table: 'agenda', hooks: agenda, cols: { starts_at: 'datetime', title: 's', location: 's', description: 's', published: 'bool', publish_at: 'datetime?' }, required: ['starts_at', 'title'], order: 'starts_at, id' },
   members: { table: 'members', cols: { category_id: 'int', position: 'int', full_name: 's', function: 's', description: 's', photo_id: 'int?', featured: 'bool', published: 'bool' }, required: ['category_id', 'full_name'], order: 'category_id, position, id' },
   partners: { table: 'partners', cols: { position: 'int', name: 's', url: 'url', logo_id: 'int?', published: 'bool' }, required: ['name'], order: 'position, id' },
 };
@@ -76,17 +77,20 @@ function crud(name, res) {
   r.post('/', write, wrap(async (req, out) => {
     const data = pick(res, req.body, false);
     if (res.prepare) await res.prepare(data, true);
+    await res.hooks?.guard(req, null, data);
     const cols = Object.keys(data);
     const { rows } = await db.query(
       `INSERT INTO ${res.table} (${cols.join(',')}) VALUES (${cols.map((_, i) => '$' + (i + 1)).join(',')}) RETURNING *`,
       cols.map((c) => data[c]));
     await auth.audit(req, 'creer', name, rows[0].id, data);
-    out.status(201).json(rows[0]);
+    const online = await res.hooks?.after(null, rows[0]);
+    out.status(201).json({ ...rows[0], ...(online && { online }) });
   }));
 
   r.patch('/:id', write, wrap(async (req, out) => {
     const data = pick(res, req.body, true);
     if (res.prepare) await res.prepare(data, false);
+    const before = await res.hooks?.guard(req, req.params.id, data);
     const cols = Object.keys(data);
     if (!cols.length) return out.status(400).json({ error: 'Aucune modification à enregistrer' });
     const { rows } = await db.query(
@@ -94,13 +98,16 @@ function crud(name, res) {
       [...cols.map((c) => data[c]), req.params.id]);
     if (!rows[0]) return out.status(404).json({ error: 'Introuvable' });
     await auth.audit(req, 'modifier', name, rows[0].id, data);
-    out.json(rows[0]);
+    const online = await res.hooks?.after(before, rows[0]);
+    out.json({ ...rows[0], ...(online && { online }) });
   }));
 
   r.delete('/:id', write, wrap(async (req, out) => {
+    const before = await res.hooks?.guard(req, req.params.id, null);
     const { rowCount } = await db.query(`DELETE FROM ${res.table} WHERE id = $1`, [req.params.id]);
     if (!rowCount) return out.status(404).json({ error: 'Introuvable' });
     await auth.audit(req, 'supprimer', name, req.params.id);
+    await res.hooks?.after(before, null);
     out.status(204).end();
   }));
 

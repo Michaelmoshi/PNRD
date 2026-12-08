@@ -12,9 +12,11 @@ const password = require('./password');
 const access = require('./access');
 const system = require('./system');
 const backup = require('./backup');
+const agenda = require('./agenda');
 const adhesionMail = require('./adhesion-mail');
 const { sameLayout } = require('./layout');
 const path = require('path');
+const { NOW } = require('../tools/horloge');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -277,7 +279,7 @@ admin.get('/dashboard', auth.require(), wrap(async (req, res) => {
   if (auth.can(req.user, 'contenu.lire')) {
     out.content = (await q(`SELECT (SELECT count(*) FROM programmes)::int AS programmes, (SELECT count(*) FROM events)::int AS events,
       (SELECT count(*) FROM members)::int AS members, (SELECT count(*) FROM partners)::int AS partners, (SELECT count(*) FROM media)::int AS media`))[0];
-    out.upcoming = await q(`SELECT id, title, starts_at FROM agenda WHERE published AND starts_at >= now()::timestamp ORDER BY starts_at LIMIT 4`);
+    out.upcoming = await q(`SELECT id, title, starts_at FROM agenda WHERE published AND starts_at >= ${NOW} ORDER BY starts_at LIMIT 4`);
     out.photosWithoutText = (await q("SELECT count(*)::int AS n FROM media WHERE alt = ''"))[0].n;
   }
   if (auth.can(req.user, 'adhesions.lire')) {             // demandes recues par mois, six derniers mois
@@ -327,6 +329,7 @@ if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`API PNRD : http://localhost:${PORT}/api/v1/health`);
     backup.schedule();                              // sauvegarde automatique quotidienne
+    agenda.schedule();                              // mises en ligne programmees de l'agenda
     const clean = () => Promise.all([
       db.query('DELETE FROM sessions WHERE expires_at < now()'),
       db.query("DELETE FROM password_resets WHERE created_at < now() - interval '7 days'"),

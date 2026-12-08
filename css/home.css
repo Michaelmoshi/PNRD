@@ -728,6 +728,9 @@
   color: var(--color-gray);
 }
 
+.event-time.event-place { display: flex; margin-top: 6px; }
+.events-empty { margin: 0; padding: 30px; border: 1px dashed rgba(0, 82, 155, 0.25); border-radius: var(--radius-md); text-align: center; color: var(--color-gray); }
+
 .event-badge {
   padding: 6px 16px;
   border-radius: 999px;

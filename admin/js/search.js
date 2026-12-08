@@ -19,7 +19,7 @@ async function build(can) {
   if (can('contenu.lire')) {
     const [prog, agenda, events, members, partners, blocks] = await Promise.all(['/programmes', '/agenda', '/events', '/members', '/partners', '/content'].map(get));
     prog.forEach((r) => items.push([r.title, 'Programme', `#/r/programmes/${r.id}`, 'programme']));
-    agenda.forEach((r) => items.push([r.title, 'Événement à venir', `#/r/agenda/${r.id}`, 'calendar']));
+    agenda.forEach((r) => items.push([r.title, 'Agenda', `#/r/agenda/${r.id}`, 'calendar']));
     events.forEach((r) => items.push([r.title, 'Événement passé', `#/r/events/${r.id}`, 'video']));
     members.forEach((r) => items.push([r.full_name, `Équipe · ${r.function}`, `#/r/members/${r.id}`, 'user']));
     partners.forEach((r) => items.push([r.name, 'Partenaire', `#/r/partners/${r.id}`, 'partner']));

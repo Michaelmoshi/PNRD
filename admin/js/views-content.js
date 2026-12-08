@@ -1,6 +1,6 @@
 // Listes en cartes et formulaires (décrits ci-dessous), réglages et photos
 import { h, clear, toast, field, toggle, back, pageHead, empty, ask, uid, dirty, fmtDate, fmtDay, mediaUrl } from './dom.js';
-import { calendarView, prefill } from './views-calendar.js';
+import { calendarView, prefill, agendaTabs, agendaView, agendaHome, agendaState, statePill, showMonth } from './views-calendar.js';
 import { icon } from './icons.js';
 import { get, post, patch, put, del, upload, uploadVideo } from './api.js';
 import { PAGES } from './labels.js';
@@ -17,11 +17,13 @@ export const RESOURCES = {
     name: (r) => r.title, meta: (r) => r.body, col: ['Thème', (r) => r.summary], image: (r) => r.image_id, icon: 'programme',
     fields: [{ key: 'title', label: 'Titre', required: true }, { key: 'summary', label: 'Thème', help: 'Un ou deux mots, par exemple « Social ».' },
       { key: 'body', label: 'Présentation', type: 'textarea' }, { key: 'image_id', label: 'Photo', type: 'media', required: true }, PUBLISHED] },
-  agenda: { title: 'Prochains événements', intro: 'Les rendez-vous annoncés sur la page d’accueil.', add: 'Annoncer un événement', none: 'Aucun événement annoncé',
-    name: (r) => r.title, meta: (r) => r.description, col: ['Date', (r) => fmtDate(r.starts_at)], icon: 'calendar', calendar: true,
-    warn: (r) => new Date(r.starts_at.replace(' ', 'T')) < new Date() && 'Date passée',
+  agenda: { title: 'Agenda', intro: 'Les rendez-vous annoncés sur la page d’accueil.', add: 'Ajouter un événement', none: 'Aucun événement dans l’agenda',
+    name: (r) => r.title, meta: (r) => r.location || r.description, col: ['Date', (r) => fmtDate(r.starts_at)], icon: 'calendar', state: agendaState,
+    note: 'L’agenda se met en ligne tout seul : pas besoin du bouton « Publier ».',
+    deleteWarning: async () => 'Cette suppression est définitive et le retire aussi du site. Pour le cacher seulement, choisissez « Brouillon ».',
     fields: [{ key: 'title', label: 'Nom de l’événement', required: true }, { key: 'starts_at', label: 'Date et heure', type: 'datetime', required: true },
-      { key: 'description', label: 'En une phrase', type: 'textarea' }, PUBLISHED] },
+      { key: 'location', label: 'Lieu', help: 'Par exemple : salle paroissiale Saint-Augustin, Lemba.' },
+      { key: 'description', label: 'En une phrase', type: 'textarea' }, { key: 'visibility', type: 'visibility' }] },
   events: { title: 'Événements passés', intro: 'Les vidéos à revoir sur la page d’accueil.', add: 'Ajouter un événement passé', none: 'Aucun événement passé',
     name: (r) => r.title, meta: (r) => r.description, col: ['Date', (r) => fmtDay(r.event_date)], image: (r) => r.poster_id, icon: 'video',
     warn: (r) => !r.video_mp4 && !r.video_webm && 'Sans vidéo : pas affiché sur l’accueil',
@@ -182,23 +184,60 @@ function videoField(f, value) {
   return wrap;
 }
 
-// ------------------------------------------------------------ listes
-export async function resourceView(name, id) {
-  const res = RESOURCES[name];
-  if (id === 'calendrier') return calendarView();
-  const list = await resourceList(name, res);
-  if (!id) return list;
-  return h('div', null, list, await resourcePanel(name, res, id));
+// ------------------------------------------------------------ agenda : quand afficher l'événement
+function visibilityField(item, can, onchange) {
+  const publisher = can('publier');
+  const name = uid();
+  const start = item.publish_at ? 'later' : item.published ? 'now' : 'draft';
+  const tomorrow = new Date(Date.now() + 864e5);
+  const at = h('input', { type: 'datetime-local', id: uid(), value: item.publish_at ? item.publish_at.slice(0, 16).replace(' ', 'T') : `${new Intl.DateTimeFormat('sv-SE').format(tomorrow)}T08:00` });
+  const later = h('div', { class: 'when-date' }, h('label', { for: at.id }, 'Mettre en ligne le (heure de Kinshasa)'), at);
+  const error = h('p', { class: 'field-error', role: 'alert' });
+  const option = (value, title, text) => h('label', { class: 'when-option' },
+    h('input', { type: 'radio', name, value, checked: value === start, disabled: !publisher && value !== 'draft', onchange: () => { sync(); onchange(); } }),
+    h('span', null, h('strong', null, title), h('small', null, text)));
+  const wrap = h('fieldset', { class: 'field when' }, h('legend', { class: 'label' }, 'Quand l’afficher sur le site ?'),
+    option('draft', 'Brouillon', 'Visible seulement dans la console.'),
+    option('now', 'Tout de suite', 'En ligne dès l’enregistrement.'),
+    option('later', 'Programmer', 'En ligne au moment choisi.'),
+    later, error, !publisher && h('p', { class: 'help' }, 'Votre compte enregistre en brouillon : un responsable le mettra en ligne.'));
+  const choice = () => wrap.querySelector('input[type=radio]:checked').value;
+  const sync = () => { later.hidden = choice() !== 'later'; wrap.setError(''); };
+  at.addEventListener('input', () => { dirty.on = true; wrap.setError(''); });
+  wrap.setError = (msg) => { error.textContent = msg || ''; wrap.classList.toggle('has-error', !!msg); };
+  wrap.choice = choice;
+  wrap.getValue = () => ({ published: choice() === 'now', publish_at: choice() === 'later' ? at.value : '' });
+  wrap.focus = () => at.focus();
+  sync();
+  return wrap;
 }
 
-// Onglets Liste / Calendrier des evenements a venir
-export const agendaTabs = (current) => h('nav', { class: 'tabs', 'aria-label': 'Affichage' },
-  h('a', { href: '#/r/agenda', 'aria-current': current === 'liste' ? 'page' : false }, 'Liste'),
-  h('a', { href: '#/r/agenda/calendrier', 'aria-current': current === 'calendrier' ? 'page' : false }, 'Calendrier'));
+// message après enregistrement d'un événement : dire exactement ce qui se passe sur le site
+function agendaSaved(row) {
+  const s = agendaState(row);
+  if (row.online === 'erreur') return toast('Enregistré, mais la mise en ligne a échoué. Utilisez « Publier ».', 'error');
+  if (s.key === 'scheduled') return toast(`Programmé. ${s.detail}.`);
+  if (row.online === 'jamais') return toast('Enregistré. Il apparaîtra après la première publication du site.');
+  if (s.key === 'draft') return toast(row.online ? 'Retiré du site. Il reste en brouillon.' : 'Brouillon enregistré.');
+  if (s.key === 'past') return toast('Enregistré. La date est passée : il n’apparaît pas sur le site.');
+  return toast('En ligne sur le site.');
+}
+
+// ------------------------------------------------------------ listes
+export async function resourceView(name, id, ctx) {
+  const res = RESOURCES[name];
+  const view = name === 'agenda' && agendaView(id);          // l'agenda a deux vues : calendrier (par défaut) et liste
+  const panel = id && !['liste', 'calendrier'].includes(id);
+  const list = view === 'calendrier' ? await calendarView(ctx) : await resourceList(name, res);
+  if (!panel) return list;
+  return h('div', null, list, await resourcePanel(name, res, id, ctx));
+}
 
 async function resourceList(name, res) {
   const [rows, media, groups] = await Promise.all([get(`/${name}`), get('/media'), res.group ? get('/member-categories') : null]);
   const paths = new Map(media.map((m) => [m.id, m.path]));
+  // agenda : les rendez-vous à venir d'abord, puis les terminés du plus récent au plus ancien
+  if (res.state) rows.sort((a, b) => ((res.state(a).key === 'past') - (res.state(b).key === 'past')) || (res.state(a).key === 'past' ? b.starts_at.localeCompare(a.starts_at) : a.starts_at.localeCompare(b.starts_at)));
   const holder = h('div');
   const stats = h('p', { class: 'stats' });
   let query = '', filter = '', group = '';
@@ -229,21 +268,24 @@ async function resourceList(name, res) {
     holder.querySelector(`[data-move="${list[to].id}:${to > from ? 'down' : 'up'}"]:not([disabled])`)?.focus();
   }
 
+  const filters = res.state ? [['', 'Tous'], ['online', 'En ligne'], ['scheduled', 'Programmés'], ['draft', 'Brouillons']] : [['', 'Tous'], ['on', 'Visibles'], ['off', 'Masqués']];
+  const matches = (r, v) => !v || (res.state ? res.state(r).key === v : r.published === (v === 'on'));
+
   const count = () => {
-    const shown = rows.filter((r) => r.published).length;
+    const shown = rows.filter((r) => matches(r, res.state ? 'online' : 'on')).length;
     clear(stats).append(h('span', null, h('strong', null, rows.length), ` au total`));
-    if (!res.noVisibility) stats.append(h('span', null, h('strong', null, shown), ' sur le site'), rows.length - shown ? h('span', { class: 'stats-warn' }, `${rows.length - shown} masqué(s)`) : '');
-    for (const b of tabs ? tabs.querySelectorAll('[data-count]') : []) b.textContent = b.dataset.count === 'on' ? shown : b.dataset.count === 'off' ? rows.length - shown : rows.length;
+    if (!res.noVisibility) stats.append(h('span', null, h('strong', null, shown), ' sur le site'), !res.state && rows.length - shown ? h('span', { class: 'stats-warn' }, `${rows.length - shown} masqué(s)`) : '');
+    for (const b of tabs ? tabs.querySelectorAll('[data-count]') : []) b.textContent = rows.filter((r) => matches(r, b.dataset.count)).length;
   };
 
   const row = (r, i, list) => {
     const label = res.name(r);
     const warning = res.warn?.(r);
-    const li = h('li', { class: `item${r.published === false ? ' is-hidden' : ''}` },
+    const li = h('li', { class: `item${(res.state ? ['draft', 'past'].includes(res.state(r).key) : r.published === false) ? ' is-hidden' : ''}` },
       h('a', { class: 'item-main', href: `#/r/${name}/${r.id}` }, picture(r),
         h('span', { class: 'row-body' }, h('strong', null, label), res.meta?.(r) && h('span', null, res.meta(r)), warning && h('span', { class: 'pill pill--warn' }, warning))),
       column && h('span', { class: 'item-col' }, column[1](r) || '—'),
-      !res.noVisibility && h('span', { class: 'item-state' }, (() => {
+      !res.noVisibility && h('span', { class: 'item-state' }, res.state ? statePill(r) : (() => {
         const t = toggle(r.published ? 'Visible' : 'Masqué', r.published, async (on) => {
           try {
             await patch(`/${name}/${r.id}`, { published: on });
@@ -267,12 +309,12 @@ async function resourceList(name, res) {
 
   const listOf = (items) => h('ul', { class: 'items' }, items.map((r, i) => row(r, i, items)));
   const header = () => h('div', { class: `items-head${column ? '' : ' no-col'}`, 'aria-hidden': 'true' },
-    h('span', null, res.one || 'Nom'), column && h('span', { class: 'item-col' }, column[0]), !res.noVisibility && h('span', { class: 'item-state' }, 'Sur le site'), h('span', { class: 'item-actions' }, ''));
+    h('span', null, res.one || 'Nom'), column && h('span', { class: 'item-col' }, column[0]), !res.noVisibility && h('span', { class: 'item-state' }, res.state ? 'État' : 'Sur le site'), h('span', { class: 'item-actions' }, ''));
 
   function draw() {
     count();
     const shown = rows.filter((r) => (!query || `${res.name(r)} ${res.meta?.(r) || ''}`.toLowerCase().includes(query))
-      && (!filter || r.published === (filter === 'on')) && (!group || r[res.group] === Number(group)));
+      && matches(r, filter) && (!group || r[res.group] === Number(group)));
     if (!rows.length) return clear(holder).append(empty(res.icon, res.none, 'Commencez avec le bouton « ' + res.add + ' ».'));
     if (!shown.length) return clear(holder).append(empty('search', 'Aucun résultat', 'Essayez un autre mot ou un autre filtre.'));
     if (!res.group) return clear(holder).append(header(), listOf(shown));
@@ -282,12 +324,12 @@ async function resourceList(name, res) {
     }));
   }
 
-  const tabs = !res.noVisibility && h('div', { class: 'tabs', role: 'group', 'aria-label': 'Filtrer' }, [['', 'Tous', 'all'], ['on', 'Visibles', 'on'], ['off', 'Masqués', 'off']].map(([v, label, key]) =>
+  const tabs = !res.noVisibility && h('div', { class: 'tabs', role: 'group', 'aria-label': 'Filtrer' }, filters.map(([v, label]) =>
     h('button', { type: 'button', 'aria-pressed': String(v === ''), onclick: (e) => {
       filter = v;
       for (const b of tabs.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
       draw();
-    } }, label, h('span', { class: 'count', 'data-count': key }))));
+    } }, label, h('span', { class: 'count', 'data-count': v }))));
 
   const toolbar = rows.length > 0 && h('div', { class: 'toolbar' },
     h('div', { class: 'search' }, icon('search'), h('input', { type: 'search', placeholder: 'Rechercher…', 'aria-label': 'Chercher dans la liste', oninput: (e) => { query = e.target.value.trim().toLowerCase(); draw(); } })),
@@ -303,16 +345,25 @@ async function resourceList(name, res) {
 }
 
 // ------------------------------------------------------------ panneau lateral : ajouter ou modifier
-async function resourcePanel(name, res, id) {
+async function resourcePanel(name, res, id, { can }) {
   const isNew = id === 'new';
   const all = [...res.fields, ...(res.more || [])];
   const item = isNew ? { ...prefill.take() } : await get(`/${name}/${id}`);
   const refs = {};
   for (const f of all) if (f.from) refs[f.from] = await get(`/${f.from}`);
-  const list = `#/r/${name}`;
+  const list = name === 'agenda' ? agendaHome() : `#/r/${name}`;
   const controls = {};
 
+  const submit = h('button', { type: 'submit', class: 'btn btn--primary' }, isNew ? 'Ajouter' : 'Enregistrer');
+
   const build = (f) => {
+    if (f.type === 'visibility') {
+      const label = () => { submit.textContent = { draft: 'Enregistrer le brouillon', now: 'Mettre en ligne', later: 'Programmer' }[w.choice()]; };
+      const w = visibilityField(item, can, () => { dirty.on = true; label(); });
+      label();
+      controls[f.key] = { wrap: w, get: w.getValue, focus: w.focus };
+      return w;
+    }
     const val = item[f.key] ?? f.default ?? (f.type === 'bool' ? false : '');
     if (f.type === 'media') { const w = mediaField(f, val || null, item); controls[f.key] = { wrap: w, get: w.getValue, focus: () => w.control.focus() }; return w; }
     if (f.type === 'video') { const w = videoField(f, val); controls[f.key] = { wrap: w, get: w.getValue }; return w; }
@@ -338,16 +389,15 @@ async function resourcePanel(name, res, id) {
     return w;
   };
 
-  const aside = (f) => ['media', 'bool', 'select'].includes(f.type);
+  const aside = (f) => ['media', 'bool', 'select', 'visibility'].includes(f.type);
   const side = res.fields.filter(aside);
   const title = isNew ? res.add : res.name(item);
-  const submit = h('button', { type: 'submit', class: 'btn btn--primary' }, isNew ? 'Ajouter' : 'Enregistrer');
   const remove = !isNew && h('span', { class: 'delete-zone' }, h('button', { type: 'button', class: 'btn btn--danger', onclick: async () => {
     const text = res.deleteWarning ? await res.deleteWarning(item) : 'Cette suppression est définitive. Pour le cacher seulement, désactivez « Afficher sur le site ».';
     if (!(await ask({ title: `Supprimer « ${title} » ?`, text, yes: 'Supprimer', no: 'Garder', danger: true }))) return;
     await del(`/${name}/${id}`);
     dirty.on = false;
-    toast('Supprimé. Pensez à publier.');
+    toast(res.state ? 'Supprimé.' : 'Supprimé. Pensez à publier.');
     location.hash = list;
   } }, icon('trash'), 'Supprimer'));
 
@@ -370,7 +420,10 @@ async function resourcePanel(name, res, id) {
       else if (f.type === 'url' && v && !/^https?:\/\/\S+$/i.test(v)) problem = 'L’adresse doit commencer par https://';
       c.wrap?.setError(problem);
       if (problem) firstBad = firstBad || c;
-      data[f.key] = v;
+      if (f.type === 'visibility') {
+        if (c.wrap.choice() === 'later' && !v.publish_at) { c.wrap.setError('Choisissez le jour et l’heure.'); firstBad = firstBad || c; }
+        Object.assign(data, v);
+      } else data[f.key] = v;
     }
     if (firstBad) return firstBad.focus?.();
     if (Object.values(controls).some((x) => x.wrap?.busy)) return toast('Attendez la fin de l’envoi de la vidéo.', 'error');
@@ -381,10 +434,10 @@ async function resourcePanel(name, res, id) {
           const peers = (await get(`/${name}`)).filter((r) => !res.group || r[res.group] === data[res.group]);
           data.position = peers.reduce((m, r) => Math.max(m, r.position + 1), 0);
         }
-        await post(`/${name}`, data);
-      } else await patch(`/${name}/${id}`, data);
+      }
+      const row = isNew ? await post(`/${name}`, data) : await patch(`/${name}/${id}`, data);
       dirty.on = false;
-      saved();
+      if (res.state) { showMonth(row.starts_at); agendaSaved(row); } else saved();
       location.hash = list;
     } finally { submit.disabled = false; }
   });
@@ -393,7 +446,7 @@ async function resourcePanel(name, res, id) {
     h('section', { class: 'panel', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'panel-title', tabindex: '-1' },
       h('header', { class: 'panel-head' },
         h('div', null, h('span', { class: 'pill pill--blue' }, isNew ? 'Nouveau' : 'Modification'), h('h2', { id: 'panel-title' }, title),
-          h('p', null, 'Enregistrez, puis publiez pour mettre le site à jour.')),
+          h('p', null, res.note || 'Enregistrez, puis publiez pour mettre le site à jour.')),
         h('a', { class: 'icon-btn panel-close', href: list, 'aria-label': 'Fermer' }, icon('close'))),
       form));
 }

@@ -76,6 +76,39 @@ async function status() {
     live: live && { id: live.id, created_at: live.created_at, note: live.note, user_name: live.user_name } };
 }
 
+// ---------------------------------------------------------------- agenda seul
+// Remet l'agenda a jour dans la version en ligne, sans publier les autres changements en attente.
+// Le site est reconstruit depuis la copie de cette version, chargee dans des tables TEMPORAIRES qui masquent
+// les vraies le temps de la transaction (annulee a la fin) : le contenu de la console n'est jamais reecrit.
+// Renvoie 'ok', ou 'jamais' si le site n'a pas encore ete publie.
+async function refreshAgenda() {
+  const client = await db.connect();
+  let version;
+  let map;
+  try {
+    await client.query('BEGIN');
+    version = (await client.query('SELECT id, snapshot, content_hash FROM publications WHERE live AND NOT purged')).rows[0];
+    if (!version?.snapshot || !fs.existsSync(dirOf(version.id))) { await client.query('ROLLBACK'); return 'jamais'; }
+    await snapshot.shadow(client, version.snapshot, ['agenda']);
+    map = await generate(client, SITE);
+    await client.query('ROLLBACK');
+  } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
+
+  const hash = hashOf(map);
+  if (hash === version.content_hash) return 'ok';
+  for (const [file, content] of map) {
+    const target = path.join(dirOf(version.id), file);
+    if (fs.existsSync(target) && fs.readFileSync(target, 'utf8') === content) continue;
+    fs.writeFileSync(`${target}.tmp`, content, 'utf8');
+    fs.renameSync(`${target}.tmp`, target);                  // le visiteur voit l'ancienne page ou la nouvelle, jamais une moitie
+  }
+  // la copie du contenu suit : revenir plus tard a cette version redonne le meme agenda
+  await db.query(
+    `UPDATE publications SET content_hash = $2, snapshot = jsonb_set(snapshot, '{agenda}', (SELECT COALESCE(jsonb_agg(to_jsonb(a)), '[]'::jsonb) FROM agenda a))
+      WHERE id = $1`, [version.id, hash]);
+  return 'ok';
+}
+
 // ---------------------------------------------------------------- routes admin
 const admin = express.Router();
 
@@ -164,4 +197,4 @@ const previewPages = wrap(async (req, res, next) => {
   res.set({ 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP }).type(path.extname(p)).send(map.get(p));
 });
 
-module.exports = { admin, publicSite, previewPages, refreshLive, status };
+module.exports = { admin, publicSite, previewPages, refreshLive, refreshAgenda, status };

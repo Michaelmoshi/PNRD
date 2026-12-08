@@ -33,6 +33,21 @@ async function restore(client, snapshot) {
   }
 }
 
+// Tables temporaires du meme nom que les vraies, remplies avec une copie : toute lecture faite ensuite dans la
+// transaction voit la copie. Les tables listees dans « current » gardent leur contenu actuel.
+// A appeler dans une transaction que l'on annule.
+async function shadow(client, snapshot, current = []) {
+  for (const t of TABLES) {
+    await client.query(`CREATE TEMP TABLE ${t} (LIKE public.${t} INCLUDING DEFAULTS) ON COMMIT DROP`);
+    if (current.includes(t)) await client.query(`INSERT INTO pg_temp.${t} SELECT * FROM public.${t}`);
+    else if (snapshot[t]?.length) {
+      const cols = Object.keys(snapshot[t][0]).map((c) => `"${c}"`).join(', ');
+      await client.query(`INSERT INTO pg_temp.${t} (${cols}) SELECT ${cols} FROM jsonb_populate_recordset(NULL::public.${t}, $1::jsonb)`, [JSON.stringify(snapshot[t])]);
+    }
+  }
+  await client.query(`INSERT INTO pg_temp.settings SELECT * FROM public.settings WHERE ${TECHNICAL}`);
+}
+
 // ------------------------------------------------------------ corbeille : une photo supprimee reste recuperable
 const isUpload = (rel) => typeof rel === 'string' && rel.startsWith('assets/uploads/') && !rel.includes('..');
 
@@ -69,4 +84,4 @@ async function purgeTrash(db) {
   }
 }
 
-module.exports = { take, restore, trash, recover, purgeTrash, TRASH };
+module.exports = { take, restore, shadow, trash, recover, purgeTrash, TRASH };

@@ -22,7 +22,7 @@ const NAV = [
   { id: 'home', href: '#/', label: 'Tableau de bord', icon: 'grid' },
   { group: 'Contenu' },
   { id: 'slides', href: '#/r/slides', label: 'Bandeau d’accueil', icon: 'slides', perm: 'contenu.lire' },
-  { id: 'agenda', href: '#/r/agenda', label: 'Prochains événements', icon: 'calendar', perm: 'contenu.lire' },
+  { id: 'agenda', href: '#/r/agenda', label: 'Agenda', icon: 'calendar', perm: 'contenu.lire' },
   { id: 'events', href: '#/r/events', label: 'Événements passés', icon: 'video', perm: 'contenu.lire' },
   { id: 'content', href: '#/content', label: 'Textes des pages', icon: 'text', perm: 'contenu.lire' },
   { id: 'media', href: '#/media', label: 'Photos', icon: 'photo', perm: 'contenu.lire' },
@@ -52,7 +52,7 @@ const TABS = ['home', 'agenda', 'applications', 'media'];
 const TAB_LABEL = { home: 'Accueil', agenda: 'Agenda', applications: 'Adhésions', media: 'Photos' };
 
 const CREATE = [
-  { href: '#/r/agenda/new', label: 'Un événement à venir', icon: 'calendar', perm: 'contenu.ecrire' },
+  { href: '#/r/agenda/new', label: 'Un événement dans l’agenda', icon: 'calendar', perm: 'contenu.ecrire' },
   { href: '#/r/events/new', label: 'Une vidéo d’événement', icon: 'video', perm: 'contenu.ecrire' },
   { href: '#/r/members/new', label: 'Une personne dans l’équipe', icon: 'userPlus', perm: 'contenu.ecrire' },
   { href: '#/r/programmes/new', label: 'Un programme', icon: 'programme', perm: 'contenu.ecrire' },
@@ -62,7 +62,7 @@ const CREATE = [
 
 const ROUTES = [
   [/^$/, () => 'home', (_m, ctx) => homeView(ctx)],
-  [/^r\/(slides|programmes|events|agenda|members|partners|member-categories)(?:\/(new|calendrier|\d+))?$/, (m) => (m[1] === 'member-categories' ? 'members' : m[1]), (m) => resourceView(m[1], m[2])],
+  [/^r\/(slides|programmes|events|agenda|members|partners|member-categories)(?:\/(new|calendrier|liste|\d+))?$/, (m) => (m[1] === 'member-categories' ? 'members' : m[1]), (m, ctx) => resourceView(m[1], m[2], ctx)],
   [/^content(?:\/([\w-]+)\/([\w-]+))?$/, () => 'content', (m, ctx) => textView(m[1], m[2], ctx)],
   [/^settings(?:\/([\w-]+))?$/, (m) => m[1] || 'contact', (m, ctx) => settingsView(m[1], ctx)],
   [/^media$/, () => 'media', () => mediaView()],
