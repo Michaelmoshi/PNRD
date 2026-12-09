@@ -654,16 +654,16 @@
 .upcoming-events .events-container {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
 }
 
 .upcoming-events .event-card {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 30px;
+  gap: 22px;
   max-width: none;
-  padding: 30px;
+  padding: 14px 20px;
   border: 1px solid rgba(0, 82, 155, 0.12);
   box-shadow: none;
 }
@@ -679,8 +679,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 100px;
-  height: 100px;
+  width: 68px;
+  height: 68px;
   border-radius: var(--radius-md);
   background: var(--color-navy-deep);
   color: var(--color-white);
@@ -689,15 +689,15 @@
 .event-day {
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 2.2rem;
+  font-size: 1.6rem;
   line-height: 1;
 }
 
 .event-month {
-  margin-top: 6px;
+  margin-top: 3px;
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 0.85rem;
+  font-size: 0.72rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--color-gold);
@@ -710,14 +710,22 @@
 .upcoming-events .event-info h3 {
   text-align: left;
   color: var(--color-navy-deep);
-  margin-bottom: 6px;
+  margin-bottom: 4px;
+  font-size: 1.1rem;
+  line-height: 1.25;
 }
 
 .upcoming-events .event-info p {
   text-align: left;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   color: var(--color-gray);
-  margin-bottom: 8px;
+  margin-bottom: 4px;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 
 .event-time {
@@ -726,17 +734,18 @@
   gap: 8px;
   font-size: 0.95rem;
   color: var(--color-gray);
+  line-height: 1.4;
 }
 
-.event-time.event-place { display: flex; margin-top: 6px; }
+.event-time.event-place { display: inline-flex; margin: 0 0 0 18px; }
 .events-empty { margin: 0; padding: 30px; border: 1px dashed rgba(0, 82, 155, 0.25); border-radius: var(--radius-md); text-align: center; color: var(--color-gray); }
 
 .event-badge {
-  padding: 6px 16px;
+  padding: 4px 12px;
   border-radius: 999px;
   background: var(--color-gold-light);
   color: #6b5200;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-weight: 700;
   white-space: nowrap;
 }

@@ -437,22 +437,28 @@
 
   .upcoming-events .event-card {
     grid-template-columns: auto 1fr;
-    gap: 16px 18px;
-    padding: 18px;
+    align-items: start;
+    gap: 14px;
+    padding: 14px 16px;
   }
 
   .event-date-box {
-    width: 72px;
-    height: 72px;
+    width: 60px;
+    height: 60px;
   }
 
   .event-day {
-    font-size: 1.6rem;
+    font-size: 1.4rem;
   }
 
+  /* toutes les cartes sont « à venir » : l'étiquette ne dit rien et prend une ligne */
   .event-badge {
-    grid-column: 2;
-    justify-self: start;
+    display: none;
+  }
+
+  /* l'heure et le lieu passent à la ligne proprement */
+  .event-time.event-place {
+    margin: 4px 0 0;
   }
 
   .events-header {
