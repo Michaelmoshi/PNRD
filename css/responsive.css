@@ -457,8 +457,8 @@
   }
 
   /* l'heure et le lieu passent à la ligne proprement */
-  .event-time.event-place {
-    margin: 4px 0 0;
+  .event-time {
+    font-size: 0.95rem;
   }
 
   .events-header {
