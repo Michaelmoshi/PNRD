@@ -68,17 +68,84 @@ export function textRows(section, titles) {
 }
 export const blockTitles = async () => new Map((await get('/content')).map((r) => [`${r.page}/${r.key}`, r.title]));
 
-// Écran d'une page du site faite seulement de textes
+// Écran d'une page du site faite seulement de textes : les parties à gauche, la page entière à droite.
+// Survoler une partie la montre dans l'aperçu.
 export async function pageTextsView(id) {
   const section = sectionById(id);
   if (!section) return h('p', null, 'Cette page n’existe pas.');
-  return h('div', { class: 'narrow' }, pageHead(section.label, section.intro, h('a', { class: 'btn', href: '/apercu/', target: '_blank', rel: 'noopener noreferrer' }, icon('eye'), 'Voir l’aperçu'), ['#/', 'Tableau de bord']),
-    h('div', { class: 'card card--list' }, textRows(section, await blockTitles())));
+  const titles = await blockTitles();
+  const fileOf = (page) => (page === 'accueil' ? 'index.html' : `pages/${page}.html`);
+  const pages = [...new Set(section.blocks.map(([page]) => page))];
+
+  let shown = null;                                               // page affichée dans l'aperçu
+  let wanted = null;                                              // partie à montrer dès que la page est chargée
+  const frame = h('iframe', { class: 'preview-frame', title: 'Aperçu de la page', tabindex: '-1', sandbox: 'allow-same-origin' });
+  const stage = h('div', { class: 'preview-stage is-loading' }, frame);
+  const openPage = (page) => { shown = page; stage.classList.add('is-loading'); frame.src = `/apercu/${fileOf(page)}?cadre=1`; };
+  let marked = null;
+  const mark = (block) => {
+    if (marked) marked.style.outline = '';
+    marked = null;
+    if (!block) return;
+    if (block[0] !== shown) { wanted = block; openPage(block[0]); return; }
+    const doc = frame.contentDocument;
+    marked = doc?.querySelector(SELECTORS[block[1]] || `section#${block[1]}`);
+    if (!marked) return;
+    marked.style.outline = '5px solid #f3cb41';
+    marked.style.outlineOffset = '-5px';
+    const win = frame.contentWindow;
+    win.scrollTo({ top: marked.getBoundingClientRect().top + win.scrollY - 80, behavior: 'smooth' });
+  };
+  frame.addEventListener('load', () => {
+    const doc = frame.contentDocument;
+    stage.classList.remove('is-loading');
+    for (const el of doc.querySelectorAll('a, button, input, iframe')) { el.style.pointerEvents = 'none'; el.tabIndex = -1; }
+    if (wanted) { const w = wanted; wanted = null; mark(w); }
+  });
+  openPage(pages[0]);
+
+  const list = pages.map((page) => h('section', { class: 'card page-blocks' },
+    pages.length > 1 && h('h2', null, page === 'confidentialite' ? 'Politique de confidentialité' : 'Mentions légales'),
+    h('ul', null, section.blocks.filter(([p]) => p === page).map((block) => {
+      const [, key, label] = block;
+      const link = h('a', { class: 'page-block', href: textHref(page, key), onmouseenter: () => mark(block), onfocus: () => mark(block), onmouseleave: () => mark(null), onblur: () => mark(null) },
+        h('span', { class: 'page-block-icon', 'aria-hidden': 'true' }, icon('text')),
+        h('span', { class: 'row-body' }, h('strong', null, label), titles.get(`${page}/${key}`) && h('span', null, titles.get(`${page}/${key}`))),
+        h('span', { class: 'row-action' }, icon('pencil'), h('span', null, 'Modifier')));
+      return h('li', null, link);
+    }))));
+
+  const modes = h('div', { class: 'preview-modes', role: 'group', 'aria-label': 'Taille de l’aperçu' },
+    [['desktop', 'Ordinateur'], ['phone', 'Téléphone']].map(([mode, label]) => h('button', { type: 'button', 'data-mode': mode, onclick: () => setMode(mode) }, label)));
+  const setMode = (mode) => {
+    stage.classList.toggle('is-phone', mode === 'phone');
+    for (const btn of modes.children) btn.setAttribute('aria-pressed', String(btn.dataset.mode === mode));
+  };
+  setMode(matchMedia('(min-width: 1181px)').matches ? 'desktop' : 'phone');
+
+  return h('div', { class: 'editor-page' },
+    pageHead(section.label, section.intro, h('a', { class: 'btn', href: `/apercu/${fileOf(pages[0])}`, target: '_blank', rel: 'noopener noreferrer' }, icon('external'), 'Voir sur le site'), ['#/', 'Tableau de bord']),
+    h('div', { class: 'editor' }, h('div', { class: 'editor-form' }, list),
+      h('aside', { class: 'editor-preview' }, h('div', { class: 'preview-head' }, h('h2', null, 'La page sur le site'), modes), stage,
+        h('p', { class: 'help' }, 'Passez la souris sur une partie : elle s’éclaire dans l’aperçu. Cliquez pour la modifier.'))));
 }
 
 // Aperçu en direct : la vraie section du site (mêmes styles), que l'on retouche pendant la frappe
 const SELECTORS = { hero: '.ap-hero', aside: '.adhesion-aside', main: 'main#contenu' };
 const squash = (s) => s.replace(/[ \t\r\n]+/g, ' ').trim();
+
+// Chaque rôle d'écriture a sa propre apparence dans le formulaire, comme sur le site
+const ROLES = {
+  'Petit titre': ['petit', 'Le petit mot au-dessus du titre'],
+  'Grand titre': ['titre', 'Le titre principal'],
+  Titre: ['titre', 'Le titre de la section'],
+  'Sous-titre': ['sous', 'Le titre d’un bloc'],
+  Paragraphe: ['para', 'Le texte à lire'],
+  'Texte du bouton': ['bouton', 'Les mots du bouton'],
+  'Point de la liste': ['liste', 'Une ligne de la liste'],
+  'Mots mis en valeur': ['mots', 'Des mots en gras'],
+  Texte: ['texte', ''],
+};
 
 function livePreview(page, key, items) {
   const file = page === 'accueil' ? 'index.html' : `pages/${page}.html`;
@@ -157,7 +224,8 @@ export async function textView(page, key, { can }) {
   for (const item of items) {
     if (item.type === 'text') {
       if (item.label === 'Sous-titre') groups.push({ title: item.value, fields: [] });
-      const input = h('textarea', { rows: String(Math.min(9, Math.max(1, Math.ceil(item.value.length / 55)))), class: /titre/i.test(item.label) ? 'is-title' : false,
+      const [role, hint] = ROLES[item.label] || ROLES.Texte;
+      const input = h('textarea', { rows: String(Math.min(9, Math.max(1, Math.ceil(item.value.length / 55)))), class: `role-${role}`,
         oninput: () => { changed(); preview.text(item, squash(input.value)); },
         onfocus: () => preview.mark(item), onblur: () => preview.mark(null) }, item.value);
       readers.push(() => {
@@ -168,7 +236,10 @@ export async function textView(page, key, { can }) {
         item.value = v;
       });
       item.input = input;
-      groups[groups.length - 1].fields.push(field(item.label, input));
+      const wrap = field(item.label, input);
+      wrap.classList.add('role-field', `role-field--${role}`);
+      wrap.querySelector('label').replaceChildren(h('i', { class: 'role-sample', 'aria-hidden': 'true' }, 'Aa'), h('span', { class: 'role-name' }, item.label), hint && h('span', { class: 'role-hint' }, hint));
+      groups[groups.length - 1].fields.push(wrap);
       continue;
     }
     const tag = parts[item.index];

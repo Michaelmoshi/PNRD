@@ -75,12 +75,16 @@ export async function backupsView() {
 // ------------------------------------------------------------ configuration
 export async function configView() {
   const [c, settings] = await Promise.all([get('/system/config'), get('/settings')]);
-  const info = (label, value) => h('div', { class: 'kv' }, h('dt', null, label), h('dd', null, value));
+  // Chaque carte : une icône, un titre, une phrase qui dit à quoi ça sert
+  const head = (ic, title, text) => h('header', { class: 'config-head' }, h('span', { class: 'config-icon', 'aria-hidden': 'true' }, icon(ic)), h('div', null, h('h2', null, title), text && h('p', null, text)));
+  const tile = (ic, label, value, detail, tone) => h('div', { class: 'status-tile' },
+    h('span', { class: `status-icon${tone ? ` status-icon--${tone}` : ''}`, 'aria-hidden': 'true' }, icon(ic)),
+    h('div', null, h('small', null, label), h('strong', null, value), detail && h('span', null, detail)));
 
   const to = h('input', { type: 'email', placeholder: 'votre.adresse@exemple.com' });
   const toField = field('Envoyer un e-mail d’essai à', to);
   const send = h('button', { type: 'submit', class: 'btn' }, icon('mail'), 'Envoyer l’essai');
-  const mailForm = h('form', { class: 'card', novalidate: true, onsubmit: async (e) => {
+  const mailForm = h('form', { class: 'card config-card', novalidate: true, onsubmit: async (e) => {
     e.preventDefault();
     toField.setError('');
     send.disabled = true;
@@ -89,7 +93,7 @@ export async function configView() {
       toast(r.test ? 'Mode de test : message écrit dans le dossier outbox' : `E-mail envoyé à ${to.value.trim()}`);
     } catch (err) { toField.setError(err.message); } finally { send.disabled = false; }
   } },
-  h('h2', null, 'E-mails'),
+  head('mail', 'E-mails', 'Les messages envoyés par la console : mot de passe oublié, invitations, essai.'),
   h('p', null, h('span', { class: `pill pill--${c.email.active ? 'ok' : 'warn'}` }, c.email.active ? 'Envoi actif' : 'Envoi non configuré')),
   h('p', { class: 'muted' }, c.email.active ? `Les messages partent avec : ${c.email.from}` : 'Sur le serveur, lancez « configurer-email.bat » pour relier l’adresse du parti.'),
   toField, send);
@@ -97,7 +101,7 @@ export async function configView() {
   const apiInput = h('input', { type: 'url', value: settings['site.api_url'] || '', oninput: () => { dirty.on = true; } });
   const urlInput = h('input', { type: 'url', value: settings['site.url'] || '', oninput: () => { dirty.on = true; } });
   const error = h('p', { class: 'form-error', role: 'alert' });
-  const techForm = h('form', { class: 'card', novalidate: true, onsubmit: async (e) => {
+  const techForm = h('form', { class: 'card config-tech', novalidate: true, onsubmit: async (e) => {
     e.preventDefault();
     error.textContent = '';
     const values = { 'site.url': urlInput.value.trim(), 'site.api_url': apiInput.value.trim() };
@@ -106,10 +110,13 @@ export async function configView() {
     dirty.on = false;
     toast('Réglages enregistrés. Pensez à publier.');
   } },
-  h('h2', null, 'Réglages techniques'), h('p', { class: 'muted' }, 'À ne modifier qu’avec la personne qui s’occupe du serveur.'),
-  field('Adresse publique du site', urlInput),
-  field('Adresse du serveur qui reçoit les adhésions', apiInput, { help: 'Vide : le site publié par cette console envoie les demandes ici. À remplir seulement si le site est hébergé ailleurs.' }),
-  error, h('button', { type: 'submit', class: 'btn btn--primary' }, 'Enregistrer'));
+  h('details', null,
+    h('summary', null, h('span', { class: 'config-icon', 'aria-hidden': 'true' }, icon('lock')),
+      h('span', null, h('strong', null, 'Réglages techniques'), h('small', null, 'À ne modifier qu’avec la personne qui s’occupe du serveur')), icon('down', 'seo-chevron')),
+    h('div', { class: 'config-tech-body' },
+      field('Adresse publique du site', urlInput),
+      field('Adresse du serveur qui reçoit les adhésions', apiInput, { help: 'Vide : le site publié par cette console envoie les demandes ici. À remplir seulement si le site est hébergé ailleurs.' }),
+      error, h('button', { type: 'submit', class: 'btn btn--primary' }, 'Enregistrer'))));
 
   // e-mails envoyés quand quelqu'un demande à adhérer
   const alerts = h('input', { type: 'text', value: c.adhesion['adhesion.alertes'], placeholder: 'secretariat@exemple.com, president@exemple.com', autocapitalize: 'none' });
@@ -117,7 +124,7 @@ export async function configView() {
   const body = h('textarea', { rows: '9' }, c.adhesion['adhesion.texte']);
   for (const el of [alerts, subject, body]) el.addEventListener('input', () => { dirty.on = true; });
   const joinError = h('p', { class: 'form-error', role: 'alert' });
-  const joinForm = h('form', { class: 'card', novalidate: true, onsubmit: async (e) => {
+  const joinForm = h('form', { class: 'card config-card', novalidate: true, onsubmit: async (e) => {
     e.preventDefault();
     joinError.textContent = '';
     try {
@@ -126,15 +133,22 @@ export async function configView() {
       toast('E-mails d’adhésion enregistrés');
     } catch (err) { joinError.textContent = err.message; }
   } },
-  h('h2', null, 'Demandes d’adhésion'),
+  head('userPlus', 'Demandes d’adhésion', 'Ce qui part par e-mail quand quelqu’un demande à rejoindre le parti.'),
   field('Adresses à prévenir à chaque nouvelle demande', alerts, { help: 'Une ou plusieurs, séparées par des virgules. L’alerte ne contient aucune information sur la personne.' }),
   field('Objet de la confirmation envoyée au candidat', subject),
   field('Texte de la confirmation', body, { help: '{prenom} est remplacé par le prénom de la personne. Videz le champ et enregistrez pour retrouver le texte d’origine.' }),
   joinError, h('button', { type: 'submit', class: 'btn btn--primary' }, 'Enregistrer'));
 
-  return h('div', { class: 'narrow' }, pageHead('Configuration', 'L’état du serveur et ses réglages.', null, ['#/', 'Tableau de bord']),
-    mailForm, joinForm, techForm,
-    h('section', { class: 'card' }, h('h2', null, 'Informations'), h('dl', null,
-      info('Version de la console', c.version), info('Base de données', `PostgreSQL ${c.postgres} · ${size(c.databaseSize)}`), info('Moteur du serveur', `Node ${c.node}`),
-      info('Adresse de la console', c.adminUrl), info('Serveur démarré le', fmtDate(c.startedAt)), info('Mode', c.production ? 'En ligne' : 'Sur cet ordinateur (développement)'))));
+  const since = Math.max(0, Math.floor((Date.now() - new Date(c.startedAt)) / 60000));
+  const uptime = since < 60 ? `${since} min` : since < 1440 ? `${Math.floor(since / 60)} h` : `${Math.floor(since / 1440)} j`;
+
+  return h('div', { class: 'narrow narrow--wide' }, pageHead('Configuration', 'L’état du serveur et ses réglages.', null, ['#/', 'Tableau de bord']),
+    h('div', { class: 'status-tiles' },
+      tile('server', 'Console', `Version ${c.version}`, c.production ? 'En ligne' : 'Sur cet ordinateur'),
+      tile('database', 'Base de données', size(c.databaseSize), `PostgreSQL ${c.postgres}`),
+      tile('mail', 'E-mails', c.email.active ? 'Actifs' : 'Non configurés', c.email.active ? c.email.from : 'Voir la carte ci-dessous', c.email.active ? 'ok' : 'warn'),
+      tile('clock', 'Serveur en marche depuis', uptime, `Node ${c.node}`)),
+    h('div', { class: 'config-grid' }, mailForm, joinForm),
+    techForm,
+    h('p', { class: 'muted config-foot' }, `Adresse de la console : ${c.adminUrl} · démarrée le ${fmtDate(c.startedAt)}`));
 }

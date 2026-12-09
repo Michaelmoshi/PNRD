@@ -1,7 +1,7 @@
 // Listes en cartes et formulaires (décrits ci-dessous), réglages et photos
 import { h, clear, toast, field, toggle, back, pageHead, empty, ask, uid, dirty, fmtDate, fmtDay, mediaUrl } from './dom.js';
 import { calendarView, prefill, agendaTabs, agendaView, agendaHome, agendaState, statePill, showMonth } from './views-calendar.js';
-import { icon } from './icons.js';
+import { icon, brand } from './icons.js';
 import { get, post, patch, put, del, upload, uploadVideo } from './api.js';
 import { PAGES } from './labels.js';
 
@@ -491,11 +491,59 @@ export async function settingsView(section = 'contact', { can }) {
     body = numbers.map((n) => h('fieldset', { class: 'card stat-fields' }, h('legend', null, `Chiffre ${n}`),
       make(`stats.${n}.nombre`, 'Nombre'), make(`stats.${n}.suffixe`, 'Signe après (ex. +)'), make(`stats.${n}.libelle`, 'Texte sous le nombre')));
   } else if (section === 'google') {
-    const parts = [['titre', 'Titre'], ['description', 'Résumé dans Google'], ['partage', 'Résumé lors d’un partage']];
-    body = Object.keys(PAGES).filter((p) => keys.includes(`seo.${p}.titre`)).map((p) => h('details', { class: 'card more' }, h('summary', null, PAGES[p]),
-      parts.map(([part, label]) => make(`seo.${p}.${part}`, label, part !== 'titre'))));
+    // Pour chaque page : l'aperçu d'un résultat Google qui change pendant la frappe, et des compteurs de longueur
+    const site = (values['site.url'] || 'https://pnrd.cd').replace(/^https?:\/\//, '').replace(/\/$/, '');
+    const counter = (input, min, max, unit) => {
+      const out = h('p', { class: 'counter', role: 'status' });
+      const update = () => {
+        const n = input.value.trim().length;
+        out.className = `counter ${n > max ? 'is-over' : n >= min ? 'is-good' : ''}`;
+        out.textContent = n > max ? `${n} caractères : Google coupera la fin (maximum ${max})` : n >= min ? `${n} caractères : bonne longueur` : `${n} caractères : un peu court (visez ${min} à ${max})`;
+      };
+      input.addEventListener('input', update);
+      update();
+      return out;
+    };
+    body = Object.keys(PAGES).filter((p) => keys.includes(`seo.${p}.titre`)).map((p, i) => {
+      const titleKey = `seo.${p}.titre`, descKey = `seo.${p}.description`;
+      const title = make(titleKey, 'Titre dans Google', false), desc = make(descKey, 'Résumé dans Google', true), share = make(`seo.${p}.partage`, 'Résumé lors d’un partage (Facebook, WhatsApp…)', true);
+      const path = p === 'accueil' ? '' : ` › pages › ${p}`;
+      const sTitle = h('span', { class: 'serp-title' }), sDesc = h('span', { class: 'serp-desc' });
+      const flag = h('span', { class: 'pill pill--warn', hidden: true }, 'À raccourcir');
+      const sync = () => {
+        const t = controls[titleKey].input.value.trim(), d = controls[descKey].input.value.trim();
+        sTitle.textContent = t || 'Titre de la page';
+        sDesc.textContent = d || 'Le résumé de la page apparaîtra ici.';
+        flag.hidden = t.length <= 60 && d.length <= 160;           // Google coupe au-delà
+      };
+      for (const k of [titleKey, descKey]) controls[k].input.addEventListener('input', sync);
+      sync();
+      title.querySelector('.field-error').before(counter(controls[titleKey].input, 30, 60));
+      desc.querySelector('.field-error').before(counter(controls[descKey].input, 70, 160));
+      return h('details', { class: 'card seo-card', open: i === 0 }, h('summary', null, h('span', { class: 'seo-name' }, PAGES[p]), flag, icon('down', 'seo-chevron')),
+        h('div', { class: 'serp', 'aria-label': 'Aperçu dans Google' }, h('span', { class: 'serp-site' }, h('i', { class: 'serp-logo', 'aria-hidden': 'true' }, 'P'), h('span', null, site, path)), sTitle, sDesc),
+        title, desc, share);
+    });
   } else {
-    body = h('div', { class: 'card' }, keys.map((k) => make(k, LABELS[k] || k)));
+    // Contact : une pastille à gauche de chaque champ, le logo du réseau pour les réseaux sociaux
+    const tile = (child, tone) => h('span', { class: `contact-tile contact-tile--${tone}` }, child);
+    const row = (k, ic, tone, test) => {
+      const w = make(k, LABELS[k] || k);
+      const link = test && h('a', { class: 'btn btn--small contact-test', target: '_blank', rel: 'noopener noreferrer', hidden: true }, icon('external'), 'Tester');
+      if (link) {
+        const sync = () => { const v = controls[k].input.value.trim(); link.hidden = !/^https?:\/\/\S+$/i.test(v); link.href = v; };
+        controls[k].input.addEventListener('input', sync);
+        sync();
+      }
+      return h('div', { class: 'contact-row' }, tile(ic, tone), w, link);
+    };
+    const SOCIAL = [['social.facebook', 'facebook'], ['social.instagram', 'instagram'], ['social.twitter', 'x'], ['social.whatsapp', 'whatsapp'], ['social.youtube', 'youtube']];
+    body = [
+      h('section', { class: 'card editor-card' }, h('h2', null, 'Coordonnées'), h('p', { class: 'card-intro' }, 'Elles apparaissent sur la page d’accueil et en bas de toutes les pages.'),
+        row('contact.adresse', icon('pin'), 'info'), row('contact.email', icon('mail'), 'info'), row('contact.telephone', icon('phone'), 'info')),
+      h('section', { class: 'card editor-card' }, h('h2', null, 'Réseaux sociaux'), h('p', { class: 'card-intro' }, 'Collez l’adresse de la page du parti sur chaque réseau. Le bouton « Tester » ouvre le lien pour vérifier.'),
+        SOCIAL.filter(([k]) => keys.includes(k)).map(([k, b]) => row(k, brand(b), b, true))),
+    ];
   }
 
   const submit = h('button', { type: 'submit', class: 'btn btn--primary btn--large' }, 'Enregistrer');
