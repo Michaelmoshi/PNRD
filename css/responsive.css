@@ -451,13 +451,21 @@
     font-size: 1.4rem;
   }
 
-  /* toutes les cartes sont « à venir » : l'étiquette ne dit rien et prend une ligne */
-  .event-badge {
-    display: none;
+  .event-meta {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+    padding: 12px 0 0;
+    border-top: 1px solid rgba(0, 82, 155, 0.16);
+    border-left: 0;
   }
 
-  /* l'heure et le lieu passent à la ligne proprement */
   .event-time {
+    font-size: 1.05rem;
+  }
+
+  .event-time.event-place {
     font-size: 0.95rem;
   }
 

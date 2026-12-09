@@ -123,14 +123,16 @@ const PIN = '<svg class="hero-icon" xmlns="http://www.w3.org/2000/svg" fill="non
 const agendaHtml = (items) => (!items.length ? '        <p class="events-empty">Aucun événement annoncé pour le moment. Revenez bientôt.</p>' : items.map((a) => {
   const [day, time] = a.starts_at.split(/[ T]/);
   const [, m, dd] = day.split('-');
+  const meta = [`<span class="event-time"><span class="event-icon">${CLOCK}</span>${time.slice(0, 2)}h${time.slice(3, 5)}</span>`];
+  if (a.location) meta.push(`<span class="event-time event-place"><span class="event-icon">${PIN}</span>${esc(a.location)}</span>`);
   return `        <article class="event-card">
           <time class="event-date-box" datetime="${day}T${time.slice(0, 5)}"><span class="event-day">${dd}</span><span class="event-month">${MONTHS[+m - 1]}</span></time>
           <div class="event-info">
-            <h3>${esc(a.title)}</h3>
-            <p>${esc(a.description)}</p>
-            <span class="event-time">${CLOCK}${time.slice(0, 2)}h${time.slice(3, 5)}</span>${a.location ? `\n            <span class="event-time event-place">${PIN}${esc(a.location)}</span>` : ''}
+            <h3>${esc(a.title)}</h3>${a.description ? `\n            <p>${esc(a.description)}</p>` : ''}
           </div>
-          <span class="event-badge">À venir</span>
+          <div class="event-meta">
+            ${meta.join('\n            ')}
+          </div>
         </article>`;
 }).join('\n'));
 
