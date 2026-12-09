@@ -728,12 +728,18 @@
   overflow: hidden;
 }
 
-/* Carte d'agenda : la date, le titre et le résumé, puis une colonne « heure et lieu » bien lisible */
+/* Carte d'agenda : la date à gauche ; à droite le titre, le résumé, puis l'heure et le lieu sur une ligne */
 .upcoming-events .event-card {
-  grid-template-columns: auto minmax(0, 1fr) minmax(220px, 280px);
-  gap: 26px;
-  padding: 18px 26px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px 24px;
+  padding: 16px 24px;
   border-radius: 12px;
+}
+
+.upcoming-events .event-card .event-date-box {
+  grid-row: 1 / span 2;
+  align-self: center;
 }
 
 .upcoming-events .event-card:hover {
@@ -745,11 +751,13 @@
 .upcoming-events .event-info p { margin: 0; }
 
 .event-meta {
-  display: grid;
-  align-content: center;
-  gap: 12px;
-  padding-left: 26px;
-  border-left: 1px solid rgba(0, 82, 155, 0.16);
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 32px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(0, 82, 155, 0.16);
 }
 
 .event-time {

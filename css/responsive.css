@@ -443,6 +443,8 @@
   }
 
   .event-date-box {
+    grid-row: auto;
+    align-self: start;
     width: 60px;
     height: 60px;
   }
@@ -453,12 +455,8 @@
 
   .event-meta {
     grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
     gap: 10px 20px;
-    padding: 12px 0 0;
-    border-top: 1px solid rgba(0, 82, 155, 0.16);
-    border-left: 0;
+    padding-top: 12px;
   }
 
   .event-time {
