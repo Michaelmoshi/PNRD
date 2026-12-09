@@ -82,11 +82,11 @@ p { text-wrap: pretty; }
   display: block;
   margin-bottom: 0.6rem;
   font-family: var(--font-base);
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: 1.05rem;
+  font-weight: 700;
   letter-spacing: 0;
   text-transform: none;
-  color: var(--color-burgundy-deep);
+  color: #3f5210;
   text-align: left;
 }
 .section-eyebrow::before,
@@ -318,6 +318,30 @@ header {
 .adhesion-card, .adhesion-points li { border-radius: var(--radius-md); }
 .adhesion-form button[type="submit"] { border-radius: var(--radius-md); }
 
+/* ---------- 13b. Retouches après relecture indépendante ---------- */
+/* textes secondaires un peu plus grands et plus foncés */
+.programme-item p, .vision-item p, .ap-values p, .ap-card p, .event-info p { font-size: 1rem; color: var(--ink-soft); }
+.programme-tag, .leadership-role, .contact-details-label, .member-function { font-size: 0.95rem; color: var(--ink-soft); }
+.programme-tag { color: #3f5210; font-weight: 600; }
+.member-description { font-size: 0.95rem; color: var(--ink-soft); }
+
+/* rythme : toutes les sections n'ont pas la même respiration */
+.vision-section, .upcoming-events { padding-block: 80px; }
+.stats-inner { padding-block: 72px; }
+.intro-section, .events-section { padding-block: 104px; }
+
+/* page Membres : plus de boîte blanche autour des fiches, des filets comme ailleurs */
+.team-display { background: none; border: 0; border-radius: 0; padding: 0; }
+.member-card { border: 0; border-top: 3px solid var(--ink); border-radius: 0; background: #fff; }
+.member-card:hover { transform: none; box-shadow: var(--shadow-md); }
+.member-name { color: var(--ink); font-weight: 800; }
+.member-function { font-family: var(--font-base); letter-spacing: 0; text-transform: none; }
+.member-photo { box-shadow: none; border-color: var(--paper-deep); }
+
+/* pastilles de la page : liens soulignés sous le titre plutôt que boutons */
+.ap-chips { flex-wrap: wrap; gap: 8px; }
+.ap-chips a { padding: 8px 14px; }
+
 /* ---------- 13. Pied de page ---------- */
 footer { background: var(--ink); }
 footer h4, .footer-col h4 { font-family: var(--font-base); letter-spacing: 0.04em; }
@@ -356,4 +380,9 @@ footer h4, .footer-col h4 { font-family: var(--font-base); letter-spacing: 0.04e
   .upcoming-events .event-card { grid-template-columns: auto 1fr; padding: 22px 20px; }
   .event-date-box { width: 72px; height: 72px; }
   .ap-card { padding-top: 24px; }
+  .slide::before { background: linear-gradient(0deg, rgba(10, 18, 28, 0.9) 0%, rgba(10, 18, 28, 0.6) 50%, rgba(10, 18, 28, 0.08) 85%); }
+  .slider-content p { color: #fff; }
+  .leadership-photo { width: 120px; height: 120px; }
+  .leadership-role { font-size: 0.95rem; }
+  .footer-column li { margin-bottom: 0.35rem; }
 }
