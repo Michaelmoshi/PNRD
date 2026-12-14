@@ -4,6 +4,7 @@ import { calendarView, prefill, agendaTabs, agendaView, agendaHome, agendaState,
 import { icon, brand } from './icons.js';
 import { get, post, patch, put, del, upload, uploadVideo } from './api.js';
 import { PAGES } from './labels.js';
+import { exportButton, EXPORT_OF } from './export.js';
 
 const PUBLISHED = { key: 'published', label: 'Afficher sur le site', type: 'bool', default: true };
 const ORIGINAL_SLIDES = { 'slide--renouveau': 'assets/images/hero/slide-1-renouveau.jpeg', 'slide--jeunesse': 'assets/images/hero/slide-2-jeunesse.jpeg', 'slide--diversite': 'assets/images/hero/slide-3-diversite.jpeg' };
@@ -340,6 +341,7 @@ async function resourceList(name, res) {
   return h('div', { class: 'list-page' },
     pageHead(res.title, res.intro, h('div', { class: 'head-actions' },
       res.extra && h('a', { class: 'btn btn--quiet', href: res.extra.href }, res.extra.label),
+      EXPORT_OF[name] && exportButton(EXPORT_OF[name]),
       h('a', { class: 'btn btn--accent', href: `#/r/${name}/new` }, icon('plus'), res.add)), res.parent ? [res.parent, 'Équipe'] : ['#/', 'Tableau de bord']),
     stats, name === 'agenda' && agendaTabs('liste'), tabs, h('div', { class: 'card card--list' }, toolbar, holder));
 }
@@ -625,7 +627,7 @@ export async function mediaView() {
   await load();
 
   const page = h('div', { class: 'drop-zone' },
-    pageHead('Photos', 'Toutes les photos du site. Vous pouvez aussi les déposer sur cette page.', uploadButton('Ajouter des photos', 'btn btn--accent', true, load), ['#/', 'Tableau de bord']),
+    pageHead('Photos', 'Toutes les photos du site. Vous pouvez aussi les déposer sur cette page.', h('div', { class: 'head-actions' }, exportButton('photos'), uploadButton('Ajouter des photos', 'btn btn--accent', true, load)), ['#/', 'Tableau de bord']),
     stats, tabs,
     h('div', { class: 'toolbar toolbar--bare' }, h('div', { class: 'search' }, icon('search'), h('input', { type: 'search', placeholder: 'Rechercher une photo…', 'aria-label': 'Rechercher une photo', oninput: (e) => { query = e.target.value.trim().toLowerCase(); draw(); } }))),
     holder);

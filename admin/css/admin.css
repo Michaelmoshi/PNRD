@@ -154,6 +154,9 @@ button, input, select, textarea { font-family: inherit; }
 .btn--primary { background: var(--navy); border-color: var(--navy); color: #fff; }
 .btn--accent { background: var(--gold); border-color: var(--gold); color: var(--ink); font-weight: 600; }
 .btn--quiet { background: transparent; border-color: transparent; box-shadow: none; }
+/* Export Excel : vert, pour se distinguer des boutons d'ajout */
+.btn--export { background: var(--green-soft); border-color: var(--green-line); color: var(--green); font-weight: 600; }
+.btn--export.is-busy { cursor: progress; opacity: .75; }
 .btn--danger { color: var(--red); }
 .btn--danger-solid { background: var(--red); border-color: var(--red); color: #fff; }
 .btn--small { min-height: 32px; padding: .3rem .7rem; font-size: .8125rem; }
@@ -698,6 +701,7 @@ a.row-action { text-decoration: none; }
 
 /* ============================================================ survol : seulement avec une souris */
 @media (hover: hover) and (pointer: fine) {
+  .btn--export:not(:disabled):hover { background: var(--green-fill); border-color: var(--green-fill); color: var(--ink); }
   .nav-link:not(.is-current):hover { background: rgba(255, 255, 255, .07); color: #fff; }
   .collapse:hover { color: #fff; }
   .btn:not(:disabled):hover { border-color: var(--field); background-color: #f6f8fb; }

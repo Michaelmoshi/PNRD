@@ -36,6 +36,25 @@ export const patch = (u, b) => api('PATCH', u, b);
 export const put = (u, b) => api('PUT', u, b);
 export const del = (u) => api('DELETE', u);
 
+// Fichier à télécharger (export Excel) : le navigateur l'enregistre, sans quitter la page
+export async function download(url) {
+  let res;
+  try { res = await fetch(BASE + url, { credentials: 'same-origin' }); } catch { throw new ApiError(0, 'Pas de connexion avec le serveur. Vérifiez votre internet et réessayez.'); }
+  if (!res.ok) {
+    if (res.status === 401) window.dispatchEvent(new Event('session-expired'));
+    let data = null;
+    try { data = await res.json(); } catch { /* message generique */ }
+    throw new ApiError(res.status, data?.error || 'Le fichier n’a pas pu être préparé. Réessayez.');
+  }
+  const name = res.headers.get('X-Export-Name') || 'export.xlsx';
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(await res.blob()), download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  return name;
+}
+
 // envoi d'une video avec avancement (fetch ne sait pas le mesurer)
 export function uploadVideo(file, alt, onProgress) {
   return new Promise((resolve, reject) => {

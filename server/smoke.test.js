@@ -694,6 +694,81 @@ test('securite : saisies piegees refusees ou neutralisees, limites non contourna
   assert.equal((await fetch(`${base}/api/v1/health`)).headers.get('x-frame-options'), 'DENY');
 });
 
+// Lit un ZIP en memoire (les classeurs .xlsx) : nom -> contenu
+function unzip(buf) {
+  const zlib = require('zlib');
+  const end = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const count = buf.readUInt16LE(end + 10);
+  let p = buf.readUInt32LE(end + 16);
+  const files = new Map();
+  for (let i = 0; i < count; i += 1) {
+    const nlen = buf.readUInt16LE(p + 28);
+    const xlen = buf.readUInt16LE(p + 30);
+    const clen = buf.readUInt16LE(p + 32);
+    const csize = buf.readUInt32LE(p + 20);
+    const local = buf.readUInt32LE(p + 42);
+    const name = buf.subarray(p + 46, p + 46 + nlen).toString('utf8');
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    files.set(name, zlib.inflateRawSync(buf.subarray(start, start + csize)));
+    p += 46 + nlen + xlen + clen;
+  }
+  return files;
+}
+
+test('exports Excel : classeurs complets, droits respectes, rien de sensible, trace dans l’historique', async () => {
+  app.locals.resetRateLimits();
+  const login = async (email) => {
+    const res = await fetch(`${base}${A}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: PW }) });
+    return res.headers.get('set-cookie').split(';')[0];
+  };
+  const adminCookie = await login(ADMIN);
+  const editCookie = await login(EDIT);
+  const fetchExport = (name, cookie) => fetch(`${base}${A}/export/${name}`, { headers: cookie ? { Cookie: cookie } : {} });
+  const FILES = { rapport: 'rapport-activite', adhesions: 'adhesions', messages: 'messages', agenda: 'agenda', equipe: 'equipe', programmes: 'programmes', partenaires: 'partenaires', slides: 'slides', evenements: 'evenements-passes', photos: 'photos', comptes: 'comptes', historique: 'historique' };
+
+  assert.equal((await fetchExport('adhesions')).status, 401, 'sans connexion');
+  assert.equal((await fetchExport('nimporte-quoi', adminCookie)).status, 404);
+  assert.equal((await fetchExport('__proto__', adminCookie)).status, 404);
+
+  // des donnees « secretes » qui ne doivent jamais sortir, et des écritures différentes d'une même ville
+  await db.query(`INSERT INTO applications (nom, prenom, telephone, email, piece, adresse, ville, sexe, profession, consent_at)
+                  VALUES ('Zorglub', 'Test', '+243000000001', 'zorglub@exemple.invalid', 'PIECE-SECRETE-123', 'ADRESSE-SECRETE-9', 'Kinshasa', 'Homme', 'Test', now()),
+                         ('Zorglub2', 'Test', '+243000000002', 'zorglub2@exemple.invalid', '', '', 'KINSHASA', 'Femme', 'Test', now())`);
+  try {
+    for (const [name, file] of Object.entries(FILES)) {
+      const r = await fetchExport(name, adminCookie);
+      assert.equal(r.status, 200, name);
+      assert.match(r.headers.get('content-type'), /spreadsheetml\.sheet$/);
+      assert.match(r.headers.get('content-disposition'), new RegExp(`^attachment; filename="${file}-\\d{4}-\\d{2}-\\d{2}\\.xlsx"$`), name);
+      const files = unzip(Buffer.from(await r.arrayBuffer()));
+      for (const part of ['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/styles.xml', 'xl/sharedStrings.xml', 'xl/worksheets/sheet1.xml']) assert.ok(files.has(part), `${name} : ${part}`);
+      // les graphiques s'affichent des qu'il y a des donnees (un classeur vide n'a pas de graphique vide)
+      if (name !== 'messages' || (await db.query('SELECT count(*)::int AS n FROM contact_messages')).rows[0].n) assert.ok([...files.keys()].some((k) => k.startsWith('xl/charts/chart')), `${name} : graphiques natifs`);
+      for (const [part, data] of files) if (/\.(xml|rels)$/.test(part)) assert.ok(!/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(data.toString('utf8')), `${name} : ${part} contient un caractere interdit`);
+      if (name === 'adhesions') {
+        const text = [...files].filter(([k]) => /sharedStrings|worksheets\/sheet/.test(k)).map(([, d]) => d.toString('utf8')).join('\n');
+        assert.match(text, /Zorglub/);
+        assert.doesNotMatch(text, /PIECE-SECRETE|ADRESSE-SECRETE/, 'ni piece d’identite ni adresse dans le fichier');
+        assert.match(text, /Kinshasa/);
+        assert.doesNotMatch(text, />KINSHASA</, 'les ecritures d’une meme ville sont regroupees');
+      }
+    }
+    // droits : le role « contenu » exporte le contenu, pas les adhesions, messages, comptes ni l'historique
+    assert.equal((await fetchExport('agenda', editCookie)).status, 200);
+    assert.equal((await fetchExport('rapport', editCookie)).status, 200);
+    for (const name of ['adhesions', 'messages', 'comptes', 'historique']) assert.equal((await fetchExport(name, editCookie)).status, 403, name);
+    const report = unzip(Buffer.from(await (await fetchExport('rapport', editCookie)).arrayBuffer()));
+    const reportText = [...report].filter(([k]) => /sharedStrings/.test(k)).map(([, d]) => d.toString('utf8')).join('');
+    assert.doesNotMatch(reportText, /DEMANDES D’ADHÉSION|MESSAGES REÇUS/, 'le rapport ne montre que ce que le compte a le droit de voir');
+
+    // l'historique garde la trace de chaque export
+    const logged = (await db.query("SELECT count(*)::int AS n FROM audit_log WHERE action = 'exporter' AND entity = 'export'")).rows[0].n;
+    assert.ok(logged >= Object.keys(FILES).length, 'exports notes dans l’historique');
+  } finally {
+    await db.query("DELETE FROM applications WHERE email LIKE 'zorglub%@exemple.invalid'");
+  }
+});
+
 test('videos : envoi MP4, refus des autres fichiers, lecture par morceaux, sauvegarde a part', async () => {
   app.locals.resetRateLimits();
   process.env.BACKUP_DIR = fs.mkdtempSync(path.join(require('os').tmpdir(), 'pnrd-test-video-'));

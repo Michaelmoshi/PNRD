@@ -2,6 +2,7 @@
 import { h, clear, toast, field, back, pageHead, empty, ask, fmtDate, dirty } from './dom.js';
 import { icon } from './icons.js';
 import { get, post, patch, del } from './api.js';
+import { exportButton } from './export.js';
 
 export const STATUS = { recue: 'Nouvelle', en_etude: 'En étude', acceptee: 'Acceptée', declinee: 'Refusée' };
 export const statusBadge = (s) => h('span', { class: `badge badge--${s}` }, STATUS[s] || s);
@@ -45,7 +46,7 @@ async function applicationList(can) {
       for (const c of chips.children) c.setAttribute('aria-pressed', 'false');
       draw('expired');
     } }, 'Les afficher'));
-  return h('div', null, pageHead('Adhésions', 'Les personnes qui veulent rejoindre le parti.'), sections(can, 'applications'), warning, chips, holder);
+  return h('div', null, pageHead('Adhésions', 'Les personnes qui veulent rejoindre le parti.', h('div', { class: 'head-actions' }, exportButton('adhesions'))), sections(can, 'applications'), warning, chips, holder);
 }
 
 async function applicationDetail(id, can) {
@@ -106,7 +107,7 @@ async function applicationDetail(id, can) {
 // ------------------------------------------------------------ messages
 export async function messagesView({ can }) {
   const rows = await get('/messages');
-  return h('div', null, pageHead('Messages', 'Les messages envoyés au parti.'), sections((p) => can(p) && can('adhesions.lire'), 'messages'),
+  return h('div', null, pageHead('Messages', 'Les messages envoyés au parti.', h('div', { class: 'head-actions' }, exportButton('messages'))), sections((p) => can(p) && can('adhesions.lire'), 'messages'),
     rows.length ? rows.map((m) => {
       const card = h('article', { class: `card message${m.handled ? ' is-done' : ''}` });
       const btn = h('button', { type: 'button', class: 'btn btn--small', onclick: async () => {

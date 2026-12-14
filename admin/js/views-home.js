@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { get } from './api.js';
 import { statusBadge } from './views-applications.js';
 import { ACTIONS, ENTITIES } from './labels.js';
+import { exportButton } from './export.js';
 
 const card = (title, subtitle, link, ...body) => h('section', { class: 'card widget' },
   h('header', { class: 'widget-head' }, h('div', null, h('h2', null, ICONS[title] && icon(ICONS[title]), title), subtitle && h('p', null, subtitle)), link && h('a', { href: link[0] }, link[1])),
@@ -163,6 +164,7 @@ export async function homeView({ me, can }) {
     total ? `${total} élément${s(total)} attend${total > 1 ? 'ent' : ''} une action.` : 'Tout est à jour.',
     h('div', { class: 'head-actions' },
       d.publication && h('a', { class: 'btn', href: pending ? '/apercu/' : '/', target: '_blank', rel: 'noopener noreferrer' }, icon(pending ? 'eye' : 'external'), pending ? 'Voir l’aperçu' : 'Voir le site'),
+      exportButton('rapport', { label: 'Rapport Excel' }),
       can('publier') && pending ? h('a', { class: 'btn btn--accent', href: '#/publish' }, icon('publish'), 'Publier le site')
         : can('contenu.ecrire') && h('a', { class: 'btn btn--accent', href: '#/r/agenda/new' }, icon('plus'), 'Annoncer un événement')));
   head.firstChild.prepend(h('p', { class: 'overline' }, 'Administration'));

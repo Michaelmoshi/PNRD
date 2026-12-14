@@ -3,6 +3,7 @@ import { h, clear, toast, field, pageHead, empty, dirty, fmtDate } from './dom.j
 import { icon } from './icons.js';
 import { get, post, put } from './api.js';
 import { ACTIONS, ENTITIES } from './labels.js';
+import { exportButton } from './export.js';
 
 const size = (n) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} Ko` : `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} Mo`);
 const PAGE = 50;
@@ -36,7 +37,13 @@ export async function auditView() {
   for (const el of [user, action, from, to]) el.addEventListener('change', () => { offset = 0; load(); });
   await load();
 
-  return h('div', { class: 'narrow' }, pageHead('Historique', 'Qui a fait quoi, et quand.', null, ['#/', 'Tableau de bord']),
+  // l'export reprend les filtres affichés au moment du clic
+  const filters = () => {
+    const q = new URLSearchParams();
+    for (const [k, el] of Object.entries({ user, action, from, to })) if (el.value) q.set(k, el.value);
+    return q.size ? `?${q}` : '';
+  };
+  return h('div', { class: 'narrow' }, pageHead('Historique', 'Qui a fait quoi, et quand.', h('div', { class: 'head-actions' }, exportButton('historique', { params: filters })), ['#/', 'Tableau de bord']),
     h('div', { class: 'card filters' }, field('Personne', user), field('Action', action), field('Du', from), field('Au', to)),
     count, h('div', { class: 'card card--list' }, list), h('div', { class: 'pager' }, previous, next));
 }

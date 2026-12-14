@@ -267,6 +267,9 @@ admin.get('/staff', auth.require('adhesions.lire'), wrap(async (_req, res) => {
 // ---- systeme : historique, sauvegardes, configuration (administrateur)
 admin.use(system(limit));
 
+// ---- exports Excel (synthese, analyses et donnees), chacun avec son droit
+admin.use(require('./export')(limit));
+
 admin.get('/dashboard', auth.require(), wrap(async (req, res) => {
   const q = async (sql) => (await db.query(sql)).rows;
   const out = { user: { full_name: req.user.full_name, role: req.user.role_label } };

@@ -2,6 +2,7 @@
 import { h, clear, pageHead, fmtDate } from './dom.js';
 import { icon } from './icons.js';
 import { get } from './api.js';
+import { exportButton } from './export.js';
 
 // Date choisie dans le calendrier, reprise par le formulaire d'ajout
 let waiting = null;
@@ -85,6 +86,6 @@ export async function calendarView({ can }) {
   draw();
   return h('div', null,
     pageHead('Agenda', write ? 'Cliquez sur un jour pour y ajouter un événement.' : 'Les rendez-vous du parti.',
-      write && h('a', { class: 'btn btn--accent', href: '#/r/agenda/new' }, icon('plus'), 'Ajouter un événement'), ['#/', 'Tableau de bord']),
+      h('div', { class: 'head-actions' }, exportButton('agenda'), write && h('a', { class: 'btn btn--accent', href: '#/r/agenda/new' }, icon('plus'), 'Ajouter un événement')), ['#/', 'Tableau de bord']),
     agendaTabs('calendrier'), holder);
 }

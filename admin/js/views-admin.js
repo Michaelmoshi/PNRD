@@ -2,6 +2,7 @@
 import { h, clear, toast, field, toggle, pageHead, empty, ask, dirty, fmtDate } from './dom.js';
 import { icon } from './icons.js';
 import { get, post, patch, del } from './api.js';
+import { exportButton } from './export.js';
 
 const initials = (n) => n.split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase()).slice(0, 2).join('');
 const roleBadge = (u) => h('span', { class: `pill${u.role === 'admin' ? ' pill--blue' : ''}` }, u.role_label);
@@ -59,7 +60,7 @@ async function userList({ me }) {
     } }, label, h('span', { class: 'count' }, count(v)))));
   draw();
   return h('div', null,
-    pageHead('Utilisateurs', 'Les personnes qui peuvent se connecter à la console.', h('a', { class: 'btn btn--accent', href: '#/users/new' }, icon('plus'), 'Ajouter un utilisateur'), ['#/', 'Tableau de bord']),
+    pageHead('Utilisateurs', 'Les personnes qui peuvent se connecter à la console.', h('div', { class: 'head-actions' }, exportButton('comptes'), h('a', { class: 'btn btn--accent', href: '#/users/new' }, icon('plus'), 'Ajouter un utilisateur')), ['#/', 'Tableau de bord']),
     tabs,
     h('div', { class: 'card card--list' },
       h('div', { class: 'toolbar' },
