@@ -456,6 +456,11 @@ details[open] > summary .seo-chevron { transform: rotate(180deg); }
 .status-icon--warn { background: #fff0e0; color: #9a5200; }
 .config-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
 .config-grid > .card { margin: 0; }
+/* page Sauvegardes : ce que contient le fichier, en trois blocs lisibles (le texte passe à la ligne) */
+.backup-parts { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+.backup-parts .status-tile { align-items: flex-start; background: var(--bg); }
+.backup-parts .status-tile strong, .backup-parts .status-tile span:not(.status-icon) { overflow: visible; white-space: normal; text-overflow: clip; }
+.backup-parts .status-tile--ok { background: var(--green-soft); border-color: var(--green-line); }
 .config-head { display: flex; align-items: center; gap: .85rem; margin-bottom: 1.1rem; }
 .config-head h2 { margin: 0; font-size: 1rem; }
 .config-head p { margin: .1rem 0 0; color: var(--muted); font-size: .8125rem; }
@@ -857,7 +862,7 @@ a.row-action { text-decoration: none; }
   .gallery-tools input[type='text'] { min-height: 44px; font-size: 1rem; }
   .photo-preview { width: 100%; max-width: 340px; }
   .photo-grid { grid-template-columns: 1fr; }
-  .status-tiles, .config-grid { grid-template-columns: minmax(0, 1fr); }
+  .status-tiles, .config-grid, .backup-parts { grid-template-columns: minmax(0, 1fr); }
   .status-tiles { gap: .6rem; }
   .config-tech > details > summary { padding: .75rem 1rem; }
   .seo-card > summary { min-height: 52px; padding-inline: 1rem; }

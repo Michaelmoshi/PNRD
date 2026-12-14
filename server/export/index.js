@@ -22,6 +22,7 @@ const EXPORTS = {
   photos: { perm: 'contenu.lire', file: 'photos', entity: 'media', load: () => require('./listes').photos },
   comptes: { perm: '*', file: 'comptes', entity: 'users', load: () => require('./listes').comptes },
   historique: { perm: '*', file: 'historique', entity: 'system', load: () => require('./activite').historique },
+  sauvegardes: { perm: '*', file: 'sauvegardes', entity: 'backups', load: () => require('./sauvegardes') },
 };
 
 module.exports = (limit) => {

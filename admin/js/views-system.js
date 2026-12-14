@@ -60,14 +60,26 @@ export async function backupsView() {
     } }, icon('plus'), 'Sauvegarder maintenant');
     const last = d.items[0];
     clear(root).append(
-      pageHead('Sauvegardes', 'Une copie de la base de données et des photos ajoutées. Les vidéos sont copiées à part, dans le sous-dossier « videos ».', button, ['#/', 'Tableau de bord']),
+      pageHead('Sauvegardes', 'Une copie de la base de données et des photos ajoutées. Les vidéos sont copiées à part, dans le sous-dossier « videos ».', h('div', { class: 'head-actions' }, exportButton('sauvegardes'), button), ['#/', 'Tableau de bord']),
       d.error ? h('div', { class: 'notice notice--error' }, `La dernière sauvegarde a échoué : ${d.error}`)
         : h('div', { class: `hero-status${last ? ' is-ok' : ''}` }, h('span', { class: 'hero-icon' }, icon(last ? 'check' : 'clock')),
           h('div', null, h('h2', null, last ? `Dernière sauvegarde : ${fmtDate(last.created_at)}` : 'Aucune sauvegarde pour le moment'),
             h('p', null, `Une sauvegarde automatique est faite chaque jour, tant que le serveur est allumé. Les ${d.keep.auto} dernières sont gardées.`))),
+      // ce que l'on obtient en téléchargeant : un fichier de secours, pas un fichier à lire
+      h('section', { class: 'card config-card backup-help' },
+        h('header', { class: 'config-head' }, h('span', { class: 'config-icon', 'aria-hidden': 'true' }, icon('shield')),
+          h('div', null, h('h2', null, 'À quoi sert le fichier téléchargé ?'),
+            h('p', null, 'C’est une copie de secours complète, pour tout remettre en place si le serveur tombe en panne ou si des données sont perdues. Elle n’est pas faite pour être ouverte et lue.'))),
+        h('div', { class: 'backup-parts' },
+          h('div', { class: 'status-tile' }, h('span', { class: 'status-icon', 'aria-hidden': 'true' }, icon('database')),
+            h('div', null, h('small', null, 'Dans le fichier : base.dump'), h('strong', null, 'Toute la base de données'), h('span', null, 'adhésions, messages, textes, comptes… en format technique, illisible à l’œil'))),
+          h('div', { class: 'status-tile' }, h('span', { class: 'status-icon', 'aria-hidden': 'true' }, icon('photo')),
+            h('div', null, h('small', null, 'Dans le fichier : dossier uploads'), h('strong', null, 'Vos photos'), h('span', null, 'copiées telles quelles ; les vidéos sont gardées à part'))),
+          h('div', { class: 'status-tile status-tile--ok' }, h('span', { class: 'status-icon status-icon--ok', 'aria-hidden': 'true' }, icon('download')),
+            h('div', null, h('small', null, 'Pour lire vos données'), h('strong', null, 'Exportez en Excel'), h('span', null, 'bouton vert « Exporter en Excel » de cette page et de chaque liste')))) ),
       d.items.length ? h('div', { class: 'card card--list' }, h('ul', { class: 'rows rows--flush' }, d.items.map((b) => h('li', { class: 'row row--static' },
         h('span', { class: 'row-body' }, h('strong', null, fmtDate(b.created_at)), h('span', null, `${b.kind === 'auto' ? 'Automatique' : 'Manuelle'} · ${size(b.size)}`)),
-        h('a', { class: 'row-action', href: `/api/v1/admin/system/backups/${b.name}`, download: b.name }, icon('download'), h('span', null, 'Télécharger'))))))
+        h('a', { class: 'row-action', href: `/api/v1/admin/system/backups/${b.name}`, download: b.name, title: 'Télécharger la copie de secours (pour restaurer, pas pour lire)' }, icon('download'), h('span', null, 'Télécharger'))))))
         : empty('shield', 'Rien ici', 'Cliquez sur « Sauvegarder maintenant ».'),
       h('div', { class: 'notice' }, 'Ces fichiers contiennent des données personnelles (adhésions, comptes). Gardez une copie hors de cet ordinateur (clé USB, cloud), et ne les envoyez à personne.'),
       h('details', { class: 'card more' }, h('summary', null, 'Comment restaurer une sauvegarde ?'),

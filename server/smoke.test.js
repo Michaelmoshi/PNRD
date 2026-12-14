@@ -724,7 +724,7 @@ test('exports Excel : classeurs complets, droits respectes, rien de sensible, tr
   const adminCookie = await login(ADMIN);
   const editCookie = await login(EDIT);
   const fetchExport = (name, cookie) => fetch(`${base}${A}/export/${name}`, { headers: cookie ? { Cookie: cookie } : {} });
-  const FILES = { rapport: 'rapport-activite', adhesions: 'adhesions', messages: 'messages', agenda: 'agenda', equipe: 'equipe', programmes: 'programmes', partenaires: 'partenaires', slides: 'slides', evenements: 'evenements-passes', photos: 'photos', comptes: 'comptes', historique: 'historique' };
+  const FILES = { rapport: 'rapport-activite', adhesions: 'adhesions', messages: 'messages', agenda: 'agenda', equipe: 'equipe', programmes: 'programmes', partenaires: 'partenaires', slides: 'slides', evenements: 'evenements-passes', photos: 'photos', comptes: 'comptes', historique: 'historique', sauvegardes: 'sauvegardes' };
 
   assert.equal((await fetchExport('adhesions')).status, 401, 'sans connexion');
   assert.equal((await fetchExport('nimporte-quoi', adminCookie)).status, 404);
@@ -756,7 +756,7 @@ test('exports Excel : classeurs complets, droits respectes, rien de sensible, tr
     // droits : le role « contenu » exporte le contenu, pas les adhesions, messages, comptes ni l'historique
     assert.equal((await fetchExport('agenda', editCookie)).status, 200);
     assert.equal((await fetchExport('rapport', editCookie)).status, 200);
-    for (const name of ['adhesions', 'messages', 'comptes', 'historique']) assert.equal((await fetchExport(name, editCookie)).status, 403, name);
+    for (const name of ['adhesions', 'messages', 'comptes', 'historique', 'sauvegardes']) assert.equal((await fetchExport(name, editCookie)).status, 403, name);
     const report = unzip(Buffer.from(await (await fetchExport('rapport', editCookie)).arrayBuffer()));
     const reportText = [...report].filter(([k]) => /sharedStrings/.test(k)).map(([, d]) => d.toString('utf8')).join('');
     assert.doesNotMatch(reportText, /DEMANDES D’ADHÉSION|MESSAGES REÇUS/, 'le rapport ne montre que ce que le compte a le droit de voir');

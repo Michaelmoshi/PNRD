@@ -21,6 +21,7 @@ function buildInventory(spec, ctx) {
   const home = wb.sheet('Synthèse', { tab: C.navy });
   const an = wb.sheet('Analyses', { tab: C.green });
   const D = kit.dataSheet(wb, { title: `${spec.base} : données détaillées`, subtitle: spec.subtitle || `${total} ligne${x.plural(total, '', 's')}`, columns: spec.columns, rows, tableName: spec.tableName || 'Donnees', exportedAt: ctx.serial });
+  if (spec.extra) spec.extra(wb);                    // feuilles supplémentaires, avant « À propos »
   kit.aboutSheet(wb, {
     title: spec.base, who: ctx.who, when: ctx.stamp, confidential: spec.confidential,
     sections: [
